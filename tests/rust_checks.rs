@@ -1,0 +1,289 @@
+use std::{fs, path::Path, process::Command};
+
+use serde_json::Value;
+use tempfile::TempDir;
+use tokei::{
+    aggregate_language_complexity, analyze_rust_duplication, AnalysisOptions, Config,
+    DuplicationConfig, LanguageType, Languages, Scope,
+};
+
+fn write_files(root: &Path, files: &[(&str, &str)]) {
+    for (relative, contents) in files {
+        let path = root.join(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("create parent directories");
+        }
+        fs::write(path, contents).expect("write file");
+    }
+}
+
+fn complexity_project() -> TempDir {
+    let tempdir = TempDir::new().expect("create tempdir");
+    write_files(
+        tempdir.path(),
+        &[(
+            "src/lib.rs",
+            r#"
+pub fn add(a: i32, b: i32) -> i32 {
+    let result = a + b;
+    result
+}
+
+pub fn process(items: &[i32]) -> i32 {
+    let mut sum = 0;
+    if !items.is_empty() {
+        for item in items {
+            if *item > 0 {
+                sum += item;
+            }
+        }
+    }
+    sum
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smoke() {
+        if process(&[1, 2, 3]) > 0 {
+            assert_eq!(add(1, 2), 3);
+        }
+    }
+}
+"#,
+        )],
+    );
+    tempdir
+}
+
+fn duplication_project() -> TempDir {
+    let tempdir = TempDir::new().expect("create tempdir");
+    write_files(
+        tempdir.path(),
+        &[
+            (
+                "src/prod_a.rs",
+                r#"
+pub fn duplicate_sum(items: &[i32]) -> i32 {
+    let mut sum = 0;
+    if !items.is_empty() {
+        for item in items {
+            if *item > 0 {
+                sum += item;
+            }
+        }
+    }
+    sum
+}
+
+pub fn near_calc(value: i32) -> i32 {
+    let mut total = value;
+    if total > 10 {
+        total += 1;
+    } else {
+        total -= 1;
+    }
+    total
+}
+"#,
+            ),
+            (
+                "src/prod_b.rs",
+                r#"
+pub fn duplicate_sum(items: &[i32]) -> i32 {
+    let mut sum = 0;
+    if !items.is_empty() {
+        for item in items {
+            if *item > 0 {
+                sum += item;
+            }
+        }
+    }
+    sum
+}
+
+pub fn near_calc_variant(value: i32) -> i32 {
+    let mut total = value;
+    if total > 10 {
+        total += 1;
+    }
+    total
+}
+"#,
+            ),
+            (
+                "tests/integration.rs",
+                r#"
+pub fn duplicate_sum(items: &[i32]) -> i32 {
+    let mut sum = 0;
+    if !items.is_empty() {
+        for item in items {
+            if *item > 0 {
+                sum += item;
+            }
+        }
+    }
+    sum
+}
+"#,
+            ),
+        ],
+    );
+    tempdir
+}
+
+#[test]
+fn complexity_keeps_legacy_counts_stable() {
+    let tempdir = complexity_project();
+
+    let mut legacy = Languages::new();
+    legacy.get_statistics(&[tempdir.path()], &[], &Config::default());
+
+    let mut analyzed = Languages::new();
+    analyzed.get_statistics_with_analysis(
+        &[tempdir.path()],
+        &[],
+        &Config::default(),
+        AnalysisOptions {
+            fidelity: None,
+            complexity: true,
+            entities: false,
+        },
+    );
+
+    let legacy_rust = &legacy[&LanguageType::Rust];
+    let analyzed_rust = &analyzed[&LanguageType::Rust];
+
+    assert_eq!(legacy_rust.blanks, analyzed_rust.blanks);
+    assert_eq!(legacy_rust.comments, analyzed_rust.comments);
+    assert_eq!(legacy_rust.code, analyzed_rust.code);
+    assert!(analyzed_rust.reports[0].complexity.is_some());
+}
+
+#[test]
+fn rust_complexity_reports_scores_and_scopes() {
+    let tempdir = complexity_project();
+    let mut languages = Languages::new();
+    languages.get_statistics_with_analysis(
+        &[tempdir.path()],
+        &[],
+        &Config::default(),
+        AnalysisOptions {
+            fidelity: None,
+            complexity: true,
+            entities: false,
+        },
+    );
+
+    let complexity = aggregate_language_complexity(&languages[&LanguageType::Rust])
+        .expect("missing complexity report");
+    let add = complexity
+        .functions
+        .iter()
+        .find(|function| function.name == "add")
+        .expect("missing add function");
+    let process = complexity
+        .functions
+        .iter()
+        .find(|function| function.name == "process")
+        .expect("missing process function");
+    let smoke = complexity
+        .functions
+        .iter()
+        .find(|function| function.name == "smoke")
+        .expect("missing smoke test");
+
+    assert_eq!(add.cyclomatic, 1);
+    assert_eq!(add.scope, Scope::Prod);
+    assert_eq!(process.cyclomatic, 4);
+    assert_eq!(process.scope, Scope::Prod);
+    assert_eq!(smoke.scope, Scope::Test);
+    assert!(complexity.summary[&Scope::Prod].functions >= 2);
+    assert!(complexity.summary[&Scope::Test].functions >= 1);
+}
+
+#[test]
+fn rust_duplication_detects_exact_near_and_mixed_groups() {
+    let tempdir = duplication_project();
+    let mut languages = Languages::new();
+    languages.get_statistics(&[tempdir.path()], &[], &Config::default());
+
+    let duplication = analyze_rust_duplication(
+        &languages[&LanguageType::Rust],
+        DuplicationConfig {
+            similarity_threshold: 0.8,
+            min_nodes: 10,
+            min_lines: 0,
+        },
+    );
+
+    assert!(duplication
+        .groups
+        .iter()
+        .any(|group| group.kind.to_string() == "Exact" && group.scope.to_string() == "Mixed"));
+    assert!(duplication
+        .groups
+        .iter()
+        .any(|group| group.kind.to_string() == "Near" && group.scope.to_string() == "Prod"));
+    assert!(duplication
+        .summary
+        .values()
+        .any(|summary| summary.groups > 0));
+}
+
+#[test]
+fn cli_json_output_includes_complexity_and_duplication_sections() {
+    let tempdir = duplication_project();
+    let bin = env!("CARGO_BIN_EXE_tokei");
+
+    let output = Command::new(bin)
+        .current_dir(tempdir.path())
+        .args([
+            tempdir.path().to_str().expect("tempdir path"),
+            "--output",
+            "json",
+            "--complexity",
+            "--duplicates",
+            "--duplicate-threshold",
+            "0.8",
+        ])
+        .output()
+        .expect("run json analysis output");
+    assert!(output.status.success());
+
+    let json: Value = serde_json::from_slice(&output.stdout).expect("valid json output");
+    assert!(json.get("Complexity").is_some());
+    assert!(json.get("Duplication").is_some());
+    assert!(json["Complexity"]["Rust"]["functions"].is_array());
+    assert!(json["Duplication"]["Rust"]["groups"].is_array());
+}
+
+#[test]
+fn cli_text_output_inlines_complexity_and_duplication_on_tree() {
+    let tempdir = duplication_project();
+    let bin = env!("CARGO_BIN_EXE_tokei");
+
+    let output = Command::new(bin)
+        .current_dir(tempdir.path())
+        .args([
+            tempdir.path().to_str().expect("tempdir path"),
+            "--complexity",
+            "--duplicates",
+            "--duplicate-threshold",
+            "0.8",
+            "--depth",
+            "file",
+            "--columns",
+            "140",
+        ])
+        .output()
+        .expect("run text analysis output");
+    assert!(output.status.success());
+
+    let stdout = String::from_utf8(output.stdout).expect("utf8 output");
+    assert!(!stdout.contains("Cyclomatic Complexity (Rust)"));
+    assert!(!stdout.contains("Code Duplication (Rust)"));
+    assert!(!stdout.contains("Prod"));
+}

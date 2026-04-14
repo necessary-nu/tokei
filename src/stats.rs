@@ -1,6 +1,9 @@
 use crate::consts::{
     BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, LINES_COLUMN_WIDTH,
 };
+use crate::entities::EntityReport;
+use crate::fidelity::FidelityTree;
+use crate::rust_checks::RustComplexityReport;
 use crate::LanguageType;
 use std::{collections::BTreeMap, fmt, ops, path::PathBuf};
 
@@ -75,6 +78,15 @@ pub struct Report {
     pub stats: CodeStats,
     /// File name.
     pub name: PathBuf,
+    /// Optional AST-aware fidelity information for this report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fidelity: Option<FidelityTree>,
+    /// Optional Rust cyclomatic complexity information for this report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub complexity: Option<RustComplexityReport>,
+    /// Optional typed entity counts for this report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entities: Option<EntityReport>,
 }
 
 impl Report {

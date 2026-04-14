@@ -155,7 +155,7 @@
       "extensions": ["bal"]
     },
     "Bash": {
-      "name": "BASH",
+      "name": "Bash",
       "shebangs": ["#!/bin/bash"],
       "line_comment": ["#"],
       "quotes": [["\\\"", "\\\""], ["'", "'"]],

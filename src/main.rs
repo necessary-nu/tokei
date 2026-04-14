@@ -8,7 +8,9 @@ mod input;
 
 use std::{error::Error, io, process};
 
-use tokei::{Config, Languages, Sort};
+use tokei::{
+    analyze_rust_duplication, AnalysisOptions, Config, DuplicationConfig, LanguageType, Languages,
+};
 
 use crate::{
     cli::Cli,
@@ -37,7 +39,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
 
-    let input = cli.input();
+    let input = cli
+        .input()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
 
     for path in &input {
         if ::std::fs::metadata(path).is_err() {
@@ -49,13 +55,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let columns = cli
         .columns
         .or(config.columns)
-        .or_else(|| {
-            if cli.files {
-                term_size::dimensions().map(|(w, _)| w)
-            } else {
-                None
-            }
-        })
+        .or_else(|| term_size::dimensions().map(|(w, _)| w))
         .unwrap_or(FALLBACK_ROW_LEN)
         .max(FALLBACK_ROW_LEN);
 
@@ -75,19 +75,60 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
     }
 
-    languages.get_statistics(&input, &cli.ignored_directories(), &config);
+    let analysis = AnalysisOptions {
+        fidelity: cli.fidelity,
+        complexity: cli.complexity,
+        entities: false,
+    };
+    if analysis.is_enabled() {
+        languages.get_statistics_with_analysis(
+            &input,
+            &cli.ignored_directories(),
+            &config,
+            analysis,
+        );
+    } else {
+        languages.get_statistics(&input, &cli.ignored_directories(), &config);
+    }
     if config.for_each_fn.is_some() {
         process::exit(0);
     }
 
+    let duplication = if cli.duplicates {
+        languages.get(&LanguageType::Rust).map(|language| {
+            analyze_rust_duplication(
+                language,
+                DuplicationConfig {
+                    similarity_threshold: cli.duplicate_threshold,
+                    min_nodes: cli.duplicate_min_nodes,
+                    min_lines: cli.duplicate_min_lines,
+                },
+            )
+        })
+    } else {
+        None
+    };
+
     if let Some(format) = cli.output {
-        print!("{}", format.print(&languages).unwrap());
+        print!(
+            "{}",
+            format
+                .print(
+                    &languages,
+                    cli.fidelity.map(|_| cli.fidelity_depth),
+                    duplication.as_ref(),
+                )
+                .unwrap()
+        );
         process::exit(0);
     }
 
     let mut printer = Printer::new(
         columns,
-        cli.files,
+        cli.depth,
+        cli.compact,
+        cli.sort.or(config.sort),
+        cli.sort_reverse,
         io::BufWriter::new(io::stdout()),
         cli.number_format,
     );
@@ -96,33 +137,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         printer.print_inaccuracy_warning()?;
     }
 
-    printer.print_header()?;
-
-    let mut is_sorted = false;
-    if let Some(sort_category) = cli.sort.or(config.sort) {
-        for (_, ref mut language) in &mut languages {
-            language.sort_by(sort_category);
-        }
-
-        let mut languages: Vec<_> = languages.iter().collect();
-        match sort_category {
-            Sort::Blanks => languages.sort_by(|a, b| b.1.blanks.cmp(&a.1.blanks)),
-            Sort::Comments => languages.sort_by(|a, b| b.1.comments.cmp(&a.1.comments)),
-            Sort::Code => languages.sort_by(|a, b| b.1.code.cmp(&a.1.code)),
-            Sort::Files => languages.sort_by(|a, b| b.1.reports.len().cmp(&a.1.reports.len())),
-            Sort::Lines => languages.sort_by(|a, b| b.1.lines().cmp(&a.1.lines())),
-        }
-        is_sorted = true;
-        if cli.sort_reverse {
-            printer.print_results(languages.into_iter().rev(), cli.compact, is_sorted)?;
-        } else {
-            printer.print_results(languages.into_iter(), cli.compact, is_sorted)?;
-        }
-    } else {
-        printer.print_results(languages.iter(), cli.compact, is_sorted)?;
-    }
-
-    printer.print_total(&languages)?;
+    let input_refs = input.iter().map(String::as_str).collect::<Vec<_>>();
+    printer.print_tree(&input_refs, &languages, duplication.as_ref())?;
 
     Ok(())
 }

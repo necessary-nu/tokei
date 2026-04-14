@@ -8,7 +8,9 @@ use std::{
 use rayon::prelude::*;
 
 use crate::{
+    analysis::AnalysisOptions,
     config::Config,
+    fidelity::FidelityMode,
     language::{Language, LanguageType},
     utils,
 };
@@ -83,6 +85,40 @@ impl Languages {
         config: &Config,
     ) {
         utils::fs::get_all_files(paths, ignored, &mut self.inner, config);
+        self.inner.par_iter_mut().for_each(|(_, l)| l.total());
+    }
+
+    /// Populates the `Languages` struct with statistics and optional fidelity
+    /// trees for supported languages.
+    pub fn get_statistics_with_fidelity<A: AsRef<Path>>(
+        &mut self,
+        paths: &[A],
+        ignored: &[&str],
+        config: &Config,
+        mode: FidelityMode,
+    ) {
+        self.get_statistics_with_analysis(
+            paths,
+            ignored,
+            config,
+            AnalysisOptions {
+                fidelity: Some(mode),
+                complexity: false,
+                entities: false,
+            },
+        );
+    }
+
+    /// Populates the `Languages` struct with statistics and the requested
+    /// extended analyses.
+    pub fn get_statistics_with_analysis<A: AsRef<Path>>(
+        &mut self,
+        paths: &[A],
+        ignored: &[&str],
+        config: &Config,
+        analysis: AnalysisOptions,
+    ) {
+        utils::fs::get_all_files_with_analysis(paths, ignored, &mut self.inner, config, analysis);
         self.inner.par_iter_mut().for_each(|(_, l)| l.total());
     }
 

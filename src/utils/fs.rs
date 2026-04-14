@@ -5,6 +5,7 @@ use ignore::{overrides::OverrideBuilder, DirEntry, WalkBuilder, WalkState::Conti
 use rayon::prelude::*;
 
 use crate::{
+    analysis::AnalysisOptions,
     config::Config,
     language::{Language, LanguageType},
 };
@@ -16,6 +17,32 @@ pub fn get_all_files<A: AsRef<Path>>(
     ignored_directories: &[&str],
     languages: &mut BTreeMap<LanguageType, Language>,
     config: &Config,
+) {
+    get_all_files_inner(paths, ignored_directories, languages, config, None);
+}
+
+pub fn get_all_files_with_analysis<A: AsRef<Path>>(
+    paths: &[A],
+    ignored_directories: &[&str],
+    languages: &mut BTreeMap<LanguageType, Language>,
+    config: &Config,
+    analysis: AnalysisOptions,
+) {
+    get_all_files_inner(
+        paths,
+        ignored_directories,
+        languages,
+        config,
+        Some(analysis),
+    );
+}
+
+fn get_all_files_inner<A: AsRef<Path>>(
+    paths: &[A],
+    ignored_directories: &[&str],
+    languages: &mut BTreeMap<LanguageType, Language>,
+    config: &Config,
+    analysis: Option<AnalysisOptions>,
 ) {
     let languages = parking_lot::Mutex::new(languages);
     let (tx, rx) = crossbeam_channel::unbounded();
@@ -91,7 +118,11 @@ pub fn get_all_files<A: AsRef<Path>>(
         .filter_map(|e| LanguageType::from_path(e.path(), config).map(|l| (e, l)));
 
     let process = |(entry, language): (DirEntry, LanguageType)| {
-        let result = language.parse(entry.into_path(), config);
+        let result = if let Some(analysis) = analysis {
+            language.parse_with_analysis(entry.into_path(), config, analysis)
+        } else {
+            language.parse(entry.into_path(), config)
+        };
         let mut lock = languages.lock();
         let entry = lock.entry(language).or_insert_with(Language::new);
         match result {

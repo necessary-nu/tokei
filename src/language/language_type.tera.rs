@@ -22,7 +22,7 @@ impl LanguageType {
     /// # use tokei::*;
     /// let bash = LanguageType::Bash;
     ///
-    /// assert_eq!(bash.name(), "BASH");
+    /// assert_eq!(bash.name(), "Bash");
     /// ```
     pub fn name(self) -> &'static str {
         match self {

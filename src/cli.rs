@@ -2,10 +2,10 @@ use std::{process, str::FromStr};
 
 use clap::{crate_description, value_parser, Arg, ArgAction, ArgMatches};
 use colored::Colorize;
-use tokei::{Config, LanguageType, Sort};
+use tokei::{Config, FidelityDepth, FidelityMode, LanguageType, Sort};
 
 use crate::{
-    cli_utils::{crate_version, parse_or_exit, NumberFormatStyle},
+    cli_utils::{crate_version, parse_or_exit, NumberFormatStyle, TerminalDepth},
     consts::{
         BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, LANGUAGE_COLUMN_WIDTH,
         LINES_COLUMN_WIDTH, PATH_COLUMN_WIDTH,
@@ -38,7 +38,7 @@ impl std::str::FromStr for Streaming {
 pub struct Cli {
     matches: ArgMatches,
     pub columns: Option<usize>,
-    pub files: bool,
+    pub depth: TerminalDepth,
     pub hidden: bool,
     pub no_ignore: bool,
     pub no_ignore_parent: bool,
@@ -51,6 +51,13 @@ pub struct Cli {
     pub sort_reverse: bool,
     pub types: Option<Vec<LanguageType>>,
     pub compact: bool,
+    pub fidelity: Option<FidelityMode>,
+    pub fidelity_depth: FidelityDepth,
+    pub complexity: bool,
+    pub duplicates: bool,
+    pub duplicate_threshold: f64,
+    pub duplicate_min_nodes: usize,
+    pub duplicate_min_lines: usize,
     pub number_format: num_format::CustomFormat,
 }
 
@@ -88,7 +95,85 @@ impl Cli {
                     .long("files")
                     .short('f')
                     .action(ArgAction::SetTrue)
-                    .help("Will print out statistics on individual files."),
+                    .conflicts_with("depth")
+                    .help("Shorthand for '--depth file'."),
+            )
+            .arg(
+                Arg::new("depth")
+                    .long("depth")
+                    .value_parser(TerminalDepth::from_str)
+                    .help("Maximum rendered terminal tree depth, or 'auto' or 'file'."),
+            )
+            .arg(
+                Arg::new("fidelity")
+                    .long("fidelity")
+                    .value_parser(FidelityMode::from_str)
+                    .conflicts_with("streaming")
+                    .help("Enable AST-aware reporting with either tests or semantic fidelity."),
+            )
+            .arg(
+                Arg::new("fidelity_depth")
+                    .long("fidelity-depth")
+                    .requires("fidelity")
+                    .value_parser(FidelityDepth::from_str)
+                    .hide(true)
+                    .help("Deprecated compatibility depth for fidelity output."),
+            )
+            .arg(
+                Arg::new("complexity")
+                    .long("complexity")
+                    .action(ArgAction::SetTrue)
+                    .conflicts_with("streaming")
+                    .help("Enable Rust cyclomatic complexity annotations."),
+            )
+            .arg(
+                Arg::new("complexity_top")
+                    .long("complexity-top")
+                    .default_value("10")
+                    .requires("complexity")
+                    .value_parser(value_parser!(usize))
+                    .hide(true)
+                    .help("Deprecated compatibility flag."),
+            )
+            .arg(
+                Arg::new("duplicates")
+                    .long("duplicates")
+                    .action(ArgAction::SetTrue)
+                    .conflicts_with("streaming")
+                    .help("Enable Rust duplicate and near-duplicate annotations."),
+            )
+            .arg(
+                Arg::new("duplicate_threshold")
+                    .long("duplicate-threshold")
+                    .default_value("0.8")
+                    .requires("duplicates")
+                    .value_parser(value_parser!(f64))
+                    .help("Minimum similarity for near-duplicate Rust groups."),
+            )
+            .arg(
+                Arg::new("duplicate_min_nodes")
+                    .long("duplicate-min-nodes")
+                    .default_value("10")
+                    .requires("duplicates")
+                    .value_parser(value_parser!(usize))
+                    .help("Minimum normalized AST node count for Rust duplicate analysis."),
+            )
+            .arg(
+                Arg::new("duplicate_min_lines")
+                    .long("duplicate-min-lines")
+                    .default_value("0")
+                    .requires("duplicates")
+                    .value_parser(value_parser!(usize))
+                    .help("Minimum source line count for Rust duplicate analysis."),
+            )
+            .arg(
+                Arg::new("duplicate_top")
+                    .long("duplicate-top")
+                    .default_value("10")
+                    .requires("duplicates")
+                    .value_parser(value_parser!(usize))
+                    .hide(true)
+                    .help("Deprecated compatibility flag."),
             )
             .arg(
                 Arg::new("file_input")
@@ -182,7 +267,7 @@ impl Cli {
                     .value_parser(["files", "lines", "blanks", "code", "comments"])
                     .ignore_case(true)
                     .conflicts_with("rsort")
-                    .help("Sort languages based on column"),
+                    .help("Sort tree siblings by an aggregated metric"),
             )
             .arg(
                 Arg::new("rsort")
@@ -191,7 +276,7 @@ impl Cli {
                     .value_parser(["files", "lines", "blanks", "code", "comments"])
                     .ignore_case(true)
                     .conflicts_with("sort")
-                    .help("Reverse sort languages based on column"),
+                    .help("Reverse-sort tree siblings by an aggregated metric"),
             )
             .arg(
                 Arg::new("types")
@@ -208,7 +293,7 @@ impl Cli {
                     .long("compact")
                     .short('C')
                     .action(ArgAction::SetTrue)
-                    .help("Do not print statistics about embedded languages."),
+                    .help("Suppress embedded-language and other low-priority inline badges."),
             )
             .arg(
                 Arg::new("num_format_style")
@@ -237,7 +322,15 @@ impl Cli {
             .get_matches();
 
         let columns = matches.get_one::<usize>("columns").cloned();
-        let files = matches.get_flag("files");
+        let depth = if matches.get_flag("files") {
+            TerminalDepth::File
+        } else if let Some(depth) = matches.get_one::<TerminalDepth>("depth").copied() {
+            depth
+        } else if let Some(depth) = matches.get_one::<FidelityDepth>("fidelity_depth").copied() {
+            depth.into()
+        } else {
+            TerminalDepth::Auto
+        };
         let hidden = matches.get_flag("hidden");
         let no_ignore = matches.get_flag("no_ignore");
         let no_ignore_parent = matches.get_flag("no_ignore_parent");
@@ -246,6 +339,32 @@ impl Cli {
         let print_languages = matches.get_flag("languages");
         let verbose = matches.get_count("verbose") as u64;
         let compact = matches.get_flag("compact");
+        let fidelity = matches.get_one::<FidelityMode>("fidelity").copied();
+        let fidelity_depth = matches
+            .get_one::<FidelityDepth>("fidelity_depth")
+            .copied()
+            .unwrap_or_default();
+        let complexity = matches.get_flag("complexity");
+        let duplicates = matches.get_flag("duplicates");
+        let duplicate_threshold = matches
+            .get_one::<f64>("duplicate_threshold")
+            .copied()
+            .unwrap_or(0.8);
+        if !(0.0..=1.0).contains(&duplicate_threshold) {
+            eprintln!(
+                "Error:\n--duplicate-threshold must be between 0.0 and 1.0, got {}",
+                duplicate_threshold
+            );
+            process::exit(1);
+        }
+        let duplicate_min_nodes = matches
+            .get_one::<usize>("duplicate_min_nodes")
+            .copied()
+            .unwrap_or(10);
+        let duplicate_min_lines = matches
+            .get_one::<usize>("duplicate_min_lines")
+            .copied()
+            .unwrap_or(0);
         let types = matches.get_many("types").map(|e| {
             e.flat_map(|x: &String| {
                 x.split(',')
@@ -285,7 +404,7 @@ impl Cli {
         let cli = Cli {
             matches,
             columns,
-            files,
+            depth,
             hidden,
             no_ignore,
             no_ignore_parent,
@@ -298,6 +417,13 @@ impl Cli {
             sort_reverse,
             types,
             compact,
+            fidelity,
+            fidelity_depth,
+            complexity,
+            duplicates,
+            duplicate_threshold,
+            duplicate_min_nodes,
+            duplicate_min_lines,
             number_format,
         };
 

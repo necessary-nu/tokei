@@ -49,16 +49,46 @@ extern crate serde;
 
 #[macro_use]
 mod utils;
+mod analysis;
+/// Path and language-based file classification into code, tests, and docs.
+pub mod classify;
 mod config;
 mod consts;
+/// Typed entity counting for supported AST languages.
+pub mod entities;
+/// AST-aware fidelity reporting for code statistics.
+pub mod fidelity;
 mod language;
+/// Structured machine-readable output shared by the CLI and MCP integrations.
+pub mod output;
+/// Rust-only extended analysis reporting.
+pub mod rust_checks;
 mod sort;
 mod stats;
 
 pub use self::{
+    analysis::AnalysisOptions,
     config::Config,
     consts::*,
+    entities::{
+        aggregate_language_entities, aggregate_report_entities, analyze_entities, EntityCounts,
+        EntityOutput, EntityReport,
+    },
+    fidelity::{
+        aggregate_language_fidelity, aggregate_report_fidelity, FidelityDepth, FidelityMode,
+        FidelityTree, PathTree, Scope, ScopeTree, SemanticKind,
+    },
     language::{Language, LanguageType, Languages},
+    output::{
+        CategoriesOutput, ComplexityOutput, DuplicationOutput, EntitiesOutput, FidelityOutput,
+        LanguageMap, MachineOutput,
+    },
+    rust_checks::{
+        aggregate_language_complexity, aggregate_report_complexity, analyze_rust_complexity,
+        analyze_rust_duplication, ComplexitySummary, DuplicateGroup, DuplicateKind,
+        DuplicateMember, DuplicateScope, DuplicationConfig, DuplicationReport, DuplicationSummary,
+        FunctionComplexity, RustComplexityReport,
+    },
     sort::Sort,
     stats::{find_char_boundary, CodeStats, Report},
 };

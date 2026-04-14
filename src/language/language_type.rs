@@ -8,10 +8,17 @@ use std::{
 };
 
 use crate::{
+    analysis::AnalysisOptions,
     config::Config,
+    entities::analyze_entities,
+    fidelity::{classify_report, CodeLineMetric, FidelityMode},
     language::syntax::{FileContext, LanguageContext, SyntaxCounter},
+    rust_checks::analyze_rust_complexity,
     stats::{CodeStats, Report},
-    utils::{ext::SliceExt, fs as fsutils},
+    utils::{
+        ext::{AsciiExt, SliceExt},
+        fs as fsutils,
+    },
 };
 
 use encoding_rs_io::DecodeReaderBytesBuilder;
@@ -37,25 +44,63 @@ impl LanguageType {
     /// Parses a given [`Path`] using the [`LanguageType`]. Returning [`Report`]
     /// on success and giving back ownership of [`PathBuf`] on error.
     pub fn parse(self, path: PathBuf, config: &Config) -> Result<Report, (io::Error, PathBuf)> {
-        let text = {
-            let f = match File::open(&path) {
-                Ok(f) => f,
-                Err(e) => return Err((e, path)),
-            };
-            let mut s = Vec::new();
-            let mut reader = DecodeReaderBytesBuilder::new().build(f);
-
-            if let Err(e) = reader.read_to_end(&mut s) {
-                return Err((e, path));
-            }
-            s
-        };
-
+        let text = Self::read_path(&path)?;
         let mut stats = Report::new(path);
 
         stats += self.parse_from_slice(text, config);
 
         Ok(stats)
+    }
+
+    /// Parses a given [`Path`] and attaches fidelity information when
+    /// supported for the language.
+    pub fn parse_with_fidelity(
+        self,
+        path: PathBuf,
+        config: &Config,
+        mode: FidelityMode,
+    ) -> Result<Report, (io::Error, PathBuf)> {
+        self.parse_with_analysis(
+            path,
+            config,
+            AnalysisOptions {
+                fidelity: Some(mode),
+                complexity: false,
+                entities: false,
+            },
+        )
+    }
+
+    /// Parses a given [`Path`] and attaches the requested extended analyses.
+    pub fn parse_with_analysis(
+        self,
+        path: PathBuf,
+        config: &Config,
+        analysis: AnalysisOptions,
+    ) -> Result<Report, (io::Error, PathBuf)> {
+        let text = Self::read_path(&path)?;
+        let (stats, line_metrics) =
+            self.parse_from_slice_with_metrics(&text, config, analysis.fidelity.is_some());
+        let fidelity = analysis.fidelity.and_then(|mode| {
+            line_metrics
+                .as_ref()
+                .and_then(|metrics| classify_report(self, &path, &text, mode, metrics))
+        });
+        let complexity = (analysis.complexity && self == Rust)
+            .then(|| analyze_rust_complexity(&path, &text))
+            .flatten();
+        let entities = analysis
+            .entities
+            .then(|| analyze_entities(self, &path, &text))
+            .flatten();
+
+        let mut report = Report::new(path);
+        report.stats = stats;
+        report.fidelity = fidelity;
+        report.complexity = complexity;
+        report.entities = entities;
+
+        Ok(report)
     }
 
     /// Parses the text provided as the given [`LanguageType`].
@@ -65,12 +110,23 @@ impl LanguageType {
 
     /// Parses the bytes provided as the given [`LanguageType`].
     pub fn parse_from_slice<A: AsRef<[u8]>>(self, text: A, config: &Config) -> CodeStats {
+        self.parse_from_slice_with_metrics(text, config, false).0
+    }
+
+    fn parse_from_slice_with_metrics<A: AsRef<[u8]>>(
+        self,
+        text: A,
+        config: &Config,
+        collect_code_lines: bool,
+    ) -> (CodeStats, Option<Vec<CodeLineMetric>>) {
         let text = text.as_ref();
 
         if self == Jupyter {
-            return self
-                .parse_jupyter(text.as_ref(), config)
-                .unwrap_or_default();
+            return (
+                self.parse_jupyter(text.as_ref(), config)
+                    .unwrap_or_default(),
+                None,
+            );
         }
 
         let syntax = {
@@ -99,36 +155,83 @@ impl LanguageType {
                 "Using Simple Parse on {:?}",
                 String::from_utf8_lossy(skippable_text)
             );
-            let parse_lines = move || self.parse_lines(config, rest, CodeStats::new(), syntax);
-            let simple_parse = move || {
-                LineIter::new(b'\n', skippable_text)
-                    .par_bridge()
-                    .map(|line| {
-                        // FORTRAN has a rule where it only counts as a comment if it's the
-                        // first character in the column, so removing starting whitespace
-                        // could cause a miscount.
-                        let line = if is_fortran { line } else { line.trim() };
-                        if line.trim().is_empty() {
-                            (1, 0, 0)
-                        } else if is_literate
-                            || comments.iter().any(|c| line.starts_with(c.as_bytes()))
-                        {
-                            (0, 0, 1)
-                        } else {
-                            (0, 1, 0)
-                        }
-                    })
-                    .reduce(|| (0, 0, 0), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2))
+            let prefix_metrics = if collect_code_lines {
+                let (counts, code_lines, line_count) = Self::collect_simple_code_lines(
+                    skippable_text,
+                    is_fortran,
+                    is_literate,
+                    comments,
+                    0,
+                    0,
+                );
+                Some((counts, code_lines, line_count))
+            } else {
+                None
             };
 
-            let (mut stats, (blanks, code, comments)) = rayon::join(parse_lines, simple_parse);
+            let base_line_number = prefix_metrics.as_ref().map_or(0, |(_, _, lines)| *lines);
+            let parse_lines = move || {
+                self.parse_lines(
+                    config,
+                    rest,
+                    CodeStats::new(),
+                    syntax,
+                    collect_code_lines,
+                    base_line_number,
+                    end + 1,
+                )
+            };
+            let simple_parse = move || {
+                if let Some((counts, code_lines, _)) = prefix_metrics {
+                    (counts, Some(code_lines))
+                } else {
+                    let counts = LineIter::new(b'\n', skippable_text)
+                        .par_bridge()
+                        .map(|line| {
+                            // FORTRAN has a rule where it only counts as a comment if it's the
+                            // first character in the column, so removing starting whitespace
+                            // could cause a miscount.
+                            let line = if is_fortran { line } else { line.trim() };
+                            if line.trim().is_empty() {
+                                (1, 0, 0)
+                            } else if is_literate
+                                || comments.iter().any(|c| line.starts_with(c.as_bytes()))
+                            {
+                                (0, 0, 1)
+                            } else {
+                                (0, 1, 0)
+                            }
+                        })
+                        .reduce(|| (0, 0, 0), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
+                    (counts, None)
+                }
+            };
+
+            let ((mut stats, line_metrics), ((blanks, code, comments), prefix_lines)) =
+                rayon::join(parse_lines, simple_parse);
 
             stats.blanks += blanks;
             stats.code += code;
             stats.comments += comments;
-            stats
+            let line_metrics = match (prefix_lines, line_metrics) {
+                (Some(mut prefix_lines), Some(mut line_metrics)) => {
+                    prefix_lines.append(&mut line_metrics);
+                    Some(prefix_lines)
+                }
+                (Some(prefix_lines), None) => Some(prefix_lines),
+                (None, line_metrics) => line_metrics,
+            };
+            (stats, line_metrics)
         } else {
-            self.parse_lines(config, text, CodeStats::new(), syntax)
+            self.parse_lines(
+                config,
+                text,
+                CodeStats::new(),
+                syntax,
+                collect_code_lines,
+                0,
+                0,
+            )
         }
     }
 
@@ -139,22 +242,42 @@ impl LanguageType {
         lines: &[u8],
         mut stats: CodeStats,
         mut syntax: SyntaxCounter,
-    ) -> CodeStats {
+        collect_code_lines: bool,
+        mut line_number: usize,
+        byte_offset_base: usize,
+    ) -> (CodeStats, Option<Vec<CodeLineMetric>>) {
         let mut stepper = LineStep::new(b'\n', 0, lines.len());
+        let mut code_lines = collect_code_lines.then(Vec::new);
 
         while let Some((start, end)) = stepper.next(lines) {
-            let line = &lines[start..end];
+            let raw_line = &lines[start..end];
             // FORTRAN has a rule where it only counts as a comment if it's the
             // first character in the column, so removing starting whitespace
             // could cause a miscount.
             let line = if syntax.shared.is_fortran {
-                line
+                raw_line
             } else {
-                line.trim()
+                raw_line.trim()
             };
             trace!("{}", String::from_utf8_lossy(line));
 
             if syntax.try_perform_single_line_analysis(line, &mut stats) {
+                if !line.trim().is_empty()
+                    && !syntax.shared.important_syntax.is_match(line)
+                    && !(syntax.shared.is_literate
+                        || syntax
+                            .shared
+                            .line_comments
+                            .iter()
+                            .any(|comment| line.starts_with(comment.as_bytes())))
+                {
+                    Self::push_code_line(
+                        &mut code_lines,
+                        line_number,
+                        Self::first_code_byte(byte_offset_base + start, raw_line),
+                    );
+                }
+                line_number += 1;
                 continue;
             }
 
@@ -187,12 +310,18 @@ impl LanguageType {
                             }
                             LanguageContext::Html { language } => {
                                 stats.code += 1;
+                                Self::push_code_line(
+                                    &mut code_lines,
+                                    line_number,
+                                    Self::first_code_byte(byte_offset_base + start, raw_line),
+                                );
                                 // Add all the markdown blobs.
                                 *stats.blobs.entry(language).or_default() += blob;
                             }
                         }
 
                         // Advance to after the language code and the delimiter..
+                        line_number += LineIter::new(b'\n', &lines[start..end]).count();
                         stepper = LineStep::new(b'\n', end, lines.len());
                         continue;
                     }
@@ -207,11 +336,104 @@ impl LanguageType {
                 trace!("Was the Comment stack empty?: {}", !started_in_comments);
             } else {
                 stats.code += 1;
+                Self::push_code_line(
+                    &mut code_lines,
+                    line_number,
+                    Self::first_code_byte(byte_offset_base + start, raw_line),
+                );
                 trace!("Code No.{}", stats.code);
             }
+
+            line_number += 1;
         }
 
-        stats
+        (stats, code_lines)
+    }
+
+    fn read_path(path: &PathBuf) -> Result<Vec<u8>, (io::Error, PathBuf)> {
+        let f = match File::open(path) {
+            Ok(f) => f,
+            Err(e) => return Err((e, path.clone())),
+        };
+        let mut s = Vec::new();
+        let mut reader = DecodeReaderBytesBuilder::new().build(f);
+
+        if let Err(e) = reader.read_to_end(&mut s) {
+            return Err((e, path.clone()));
+        }
+
+        Ok(s)
+    }
+
+    fn first_code_byte(start: usize, raw_line: &[u8]) -> Option<usize> {
+        raw_line
+            .iter()
+            .position(|byte| !byte.is_whitespace())
+            .map(|offset| start + offset)
+    }
+
+    fn collect_simple_code_lines(
+        lines: &[u8],
+        is_fortran: bool,
+        is_literate: bool,
+        comments: &[&'static str],
+        starting_line_number: usize,
+        byte_offset_base: usize,
+    ) -> ((usize, usize, usize), Vec<CodeLineMetric>, usize) {
+        let mut blanks = 0;
+        let mut code = 0;
+        let mut comment_count = 0;
+        let mut line_number = starting_line_number;
+        let mut byte_offset = byte_offset_base;
+        let mut code_lines = Vec::new();
+
+        for raw_line in LineIter::new(b'\n', lines) {
+            let line = if is_fortran {
+                raw_line
+            } else {
+                raw_line.trim()
+            };
+
+            if line.trim().is_empty() {
+                blanks += 1;
+            } else if is_literate
+                || comments
+                    .iter()
+                    .any(|comment| line.starts_with(comment.as_bytes()))
+            {
+                comment_count += 1;
+            } else {
+                code += 1;
+                if let Some(first_code_byte) = Self::first_code_byte(byte_offset, raw_line) {
+                    code_lines.push(CodeLineMetric {
+                        line_index: line_number,
+                        first_code_byte,
+                    });
+                }
+            }
+
+            byte_offset += raw_line.len();
+            line_number += 1;
+        }
+
+        (
+            (blanks, code, comment_count),
+            code_lines,
+            line_number - starting_line_number,
+        )
+    }
+
+    fn push_code_line(
+        code_lines: &mut Option<Vec<CodeLineMetric>>,
+        line_index: usize,
+        first_code_byte: Option<usize>,
+    ) {
+        if let (Some(code_lines), Some(first_code_byte)) = (code_lines.as_mut(), first_code_byte) {
+            code_lines.push(CodeLineMetric {
+                line_index,
+                first_code_byte,
+            });
+        }
     }
 
     fn parse_jupyter(&self, json: &[u8], config: &Config) -> Option<CodeStats> {

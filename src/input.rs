@@ -1,17 +1,6 @@
-use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, error::Error, str::FromStr};
+use std::{error::Error, str::FromStr};
 
-use tokei::{Language, LanguageType, Languages};
-
-type LanguageMap = BTreeMap<LanguageType, Language>;
-
-#[derive(Deserialize, Serialize, Debug)]
-struct Output {
-    #[serde(flatten)]
-    languages: LanguageMap,
-    #[serde(rename = "Total")]
-    totals: Language,
-}
+use tokei::{DuplicationReport, FidelityDepth, LanguageMap, Languages, MachineOutput};
 
 macro_rules! supported_formats {
     ($(
@@ -73,7 +62,7 @@ macro_rules! supported_formats {
                     return None
                 }
 
-                if let Ok(Output { languages, .. }) = serde_json::from_str::<Output>(input) {
+                if let Ok(MachineOutput { languages, .. }) = serde_json::from_str::<MachineOutput>(input) {
                     return Some(languages);
                 }
 
@@ -83,7 +72,7 @@ macro_rules! supported_formats {
                     {
                         let parse = &{ $parse_kode };
 
-                        if let Ok(Output { languages, .. }) = parse(input) {
+                        if let Ok(MachineOutput { languages, .. }) = parse(input) {
                             return Some(languages)
                         }
                     }
@@ -93,11 +82,13 @@ macro_rules! supported_formats {
                 None
             }
 
-            pub fn print(&self, languages: &Languages) -> Result<String, Box<dyn Error>> {
-                let output = Output {
-                    languages: (*languages).to_owned(),
-                    totals: languages.total()
-                };
+            pub fn print(
+                &self,
+                languages: &Languages,
+                fidelity_depth: Option<FidelityDepth>,
+                duplication: Option<&DuplicationReport>,
+            ) -> Result<String, Box<dyn Error>> {
+                let output = MachineOutput::from_languages(languages, fidelity_depth, duplication);
 
                 match *self {
                     Format::Json => Ok(serde_json::to_string(&output)?),
@@ -223,7 +214,7 @@ mod tests {
         // Check that the value matches after serializing and deserializing
         for variant in Format::iter() {
             let serialized = variant
-                .print(&langs)
+                .print(&langs, None, None)
                 .unwrap_or_else(|_| panic!("Failed serializing variant: {:?}", variant));
             let deserialized = Format::parse(&serialized)
                 .unwrap_or_else(|| panic!("Failed deserializing variant: {:?}", variant));

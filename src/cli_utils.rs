@@ -1,7 +1,9 @@
 use std::{
-    borrow::Cow,
+    cmp::Ordering,
+    collections::{BTreeMap, BTreeSet},
     fmt,
     io::{self, Write},
+    path::{Component, Path, PathBuf},
     process,
     str::FromStr,
 };
@@ -9,18 +11,22 @@ use std::{
 use clap::crate_version;
 use colored::Colorize;
 use num_format::ToFormattedString;
-
-use crate::input::Format;
-use tokei::{find_char_boundary, CodeStats, Language, LanguageType, Report};
-
-use crate::consts::{
-    BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, FILES_COLUMN_WIDTH,
-    LINES_COLUMN_WIDTH,
+use tabled::{
+    builder::Builder,
+    settings::{
+        object::Columns,
+        style::{HorizontalLine, Style},
+        Alignment, Modify,
+    },
 };
 
-const NO_LANG_HEADER_ROW_LEN: usize = 69;
-const NO_LANG_ROW_LEN: usize = 63;
-const NO_LANG_ROW_LEN_NO_SPACES: usize = 56;
+use crate::input::Format;
+use tokei::classify::{categorize_report, is_doc_language, CategoryBreakdown};
+use tokei::{
+    DuplicateKind, DuplicationReport, FidelityDepth, Language, LanguageType, Languages, Report,
+    Sort,
+};
+
 const IDENT_INACCURATE: &str = "(!)";
 
 pub fn crate_version() -> String {
@@ -95,7 +101,7 @@ impl FromStr for NumberFormatStyle {
             "underscores" => Ok(Self::Underscores),
             _ => Err(format!(
                 "Expected 'plain', 'commas', 'underscores', or 'dots' for num-format, but got '{}'",
-                s,
+                s
             )),
         }
     }
@@ -119,374 +125,861 @@ impl NumberFormatStyle {
     }
 }
 
+/// The terminal tree depth to render.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TerminalDepth {
+    /// Choose a sensible depth based on the number of discovered files.
+    Auto,
+    /// Limit the rendered tree to a number of path components below the root.
+    Levels(usize),
+    /// Render all the way to file leaves.
+    File,
+}
+
+impl Default for TerminalDepth {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+impl FromStr for TerminalDepth {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if s.eq_ignore_ascii_case("auto") {
+            Ok(Self::Auto)
+        } else if s.eq_ignore_ascii_case("file") {
+            Ok(Self::File)
+        } else {
+            s.parse::<usize>()
+                .map(Self::Levels)
+                .map_err(|_| format!("Unsupported depth: {}", s))
+        }
+    }
+}
+
+impl From<FidelityDepth> for TerminalDepth {
+    fn from(value: FidelityDepth) -> Self {
+        match value {
+            FidelityDepth::Levels(levels) => Self::Levels(levels),
+            FidelityDepth::File => Self::File,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ResolvedDepth {
+    Levels(usize),
+    File,
+}
+
+impl TerminalDepth {
+    fn resolve(self, files: usize) -> ResolvedDepth {
+        match self {
+            Self::Auto => {
+                if files <= 50 {
+                    ResolvedDepth::Levels(3)
+                } else if files <= 500 {
+                    ResolvedDepth::Levels(2)
+                } else {
+                    ResolvedDepth::Levels(1)
+                }
+            }
+            Self::Levels(levels) => ResolvedDepth::Levels(levels),
+            Self::File => ResolvedDepth::File,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Printer
+// ---------------------------------------------------------------------------
+
 pub struct Printer<W> {
     writer: W,
-    columns: usize,
-    path_length: usize,
-    row: String,
-    subrow: String,
-    list_files: bool,
+    depth: TerminalDepth,
+    compact: bool,
+    sort: Option<Sort>,
+    sort_reverse: bool,
     number_format: num_format::CustomFormat,
 }
 
 impl<W> Printer<W> {
     pub fn new(
-        columns: usize,
-        list_files: bool,
+        _columns: usize,
+        depth: TerminalDepth,
+        compact: bool,
+        sort: Option<Sort>,
+        sort_reverse: bool,
         writer: W,
         number_format: num_format::CustomFormat,
     ) -> Self {
         Self {
-            columns,
-            list_files,
-            path_length: columns - NO_LANG_ROW_LEN_NO_SPACES,
             writer,
-            row: "━".repeat(columns),
-            subrow: "─".repeat(columns),
+            depth,
+            compact,
+            sort,
+            sort_reverse,
             number_format,
         }
     }
 }
 
 impl<W: Write> Printer<W> {
-    pub fn print_header(&mut self) -> io::Result<()> {
-        self.print_row()?;
-
-        let files_column_width: usize = FILES_COLUMN_WIDTH + 6;
-        writeln!(
-            self.writer,
-            " {:<6$} {:>files_column_width$} {:>LINES_COLUMN_WIDTH$} {:>CODE_COLUMN_WIDTH$} {:>COMMENTS_COLUMN_WIDTH$} {:>BLANKS_COLUMN_WIDTH$}",
-            "Language".bold().blue(),
-            "Files".bold().blue(),
-            "Lines".bold().blue(),
-            "Code".bold().blue(),
-            "Comments".bold().blue(),
-            "Blanks".bold().blue(),
-            self.columns - NO_LANG_HEADER_ROW_LEN
-        )?;
-        self.print_row()
-    }
-
     pub fn print_inaccuracy_warning(&mut self) -> io::Result<()> {
         writeln!(
             self.writer,
             "Note: results can be inaccurate for languages marked with '{}'",
-            IDENT_INACCURATE
+            IDENT_INACCURATE,
         )
     }
 
-    pub fn print_language(&mut self, language: &Language, name: &str) -> io::Result<()>
-    where
-        W: Write,
-    {
-        self.print_language_name(language.inaccurate, name, None)?;
-        write!(self.writer, " ")?;
-        writeln!(
-            self.writer,
-            "{:>FILES_COLUMN_WIDTH$} {:>LINES_COLUMN_WIDTH$} {:>CODE_COLUMN_WIDTH$} {:>COMMENTS_COLUMN_WIDTH$} {:>BLANKS_COLUMN_WIDTH$}",
-            language
-                .reports
-                .len()
-                .to_formatted_string(&self.number_format),
-            language.lines().to_formatted_string(&self.number_format),
-            language.code.to_formatted_string(&self.number_format),
-            language.comments.to_formatted_string(&self.number_format),
-            language.blanks.to_formatted_string(&self.number_format),
-        )
-    }
-
-    fn print_language_in_print_total(&mut self, language: &Language) -> io::Result<()>
-    where
-        W: Write,
-    {
-        self.print_language_name(language.inaccurate, "Total", None)?;
-        write!(self.writer, " ")?;
-        writeln!(
-            self.writer,
-            "{:>FILES_COLUMN_WIDTH$} {:>LINES_COLUMN_WIDTH$} {:>CODE_COLUMN_WIDTH$} {:>COMMENTS_COLUMN_WIDTH$} {:>BLANKS_COLUMN_WIDTH$}",
-            language
-                .children
-                .values()
-                .map(Vec::len)
-                .sum::<usize>()
-                .to_formatted_string(&self.number_format)
-                .blue(),
-            language
-                .lines()
-                .to_formatted_string(&self.number_format)
-                .blue(),
-            language
-                .code
-                .to_formatted_string(&self.number_format)
-                .blue(),
-            language
-                .comments
-                .to_formatted_string(&self.number_format)
-                .blue(),
-            language
-                .blanks
-                .to_formatted_string(&self.number_format)
-                .blue(),
-        )
-    }
-
-    pub fn print_language_name(
+    pub fn print_tree(
         &mut self,
-        inaccurate: bool,
-        name: &str,
-        prefix: Option<&str>,
+        inputs: &[&str],
+        languages: &Languages,
+        duplication: Option<&DuplicationReport>,
     ) -> io::Result<()> {
-        let mut lang_section_len = self.columns - NO_LANG_ROW_LEN - prefix.map_or(0, str::len);
-        if inaccurate {
-            lang_section_len -= IDENT_INACCURATE.len();
-        }
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let roots = build_render_roots(inputs, languages, duplication, &cwd);
+        let total = roots
+            .iter()
+            .fold(TreeMetrics::default(), |mut total, root| {
+                total.merge(&root.metrics);
+                total
+            });
+        let depth = self.depth.resolve(total.files);
+        let single_root = roots.len() == 1;
 
-        if let Some(prefix) = prefix {
-            write!(self.writer, "{}", prefix)?;
-        }
-        // truncate and replace the last char with a `|` if the name is too long
-        if lang_section_len < name.len() {
-            write!(self.writer, " {:.len$}", name, len = lang_section_len - 1)?;
-            write!(self.writer, "|")?;
-        } else {
-            write!(
-                self.writer,
-                " {:<len$}",
-                name.bold().magenta(),
-                len = lang_section_len
-            )?;
-        }
-        if inaccurate {
-            write!(self.writer, "{}", IDENT_INACCURATE)?;
-        };
-
-        Ok(())
-    }
-
-    fn print_code_stats(
-        &mut self,
-        language_type: LanguageType,
-        stats: &[CodeStats],
-    ) -> io::Result<()> {
-        self.print_language_name(false, &language_type.to_string(), Some(" |-"))?;
-        let mut code = 0;
-        let mut comments = 0;
-        let mut blanks = 0;
-
-        for stats in stats.iter().map(tokei::CodeStats::summarise) {
-            code += stats.code;
-            comments += stats.comments;
-            blanks += stats.blanks;
-        }
-
-        if stats.is_empty() {
-            Ok(())
-        } else {
-            writeln!(
-                self.writer,
-                " {:>FILES_COLUMN_WIDTH$} {:>LINES_COLUMN_WIDTH$} {:>CODE_COLUMN_WIDTH$} {:>COMMENTS_COLUMN_WIDTH$} {:>BLANKS_COLUMN_WIDTH$}",
-                stats.len().to_formatted_string(&self.number_format),
-                (code + comments + blanks).to_formatted_string(&self.number_format),
-                code.to_formatted_string(&self.number_format),
-                comments.to_formatted_string(&self.number_format),
-                blanks.to_formatted_string(&self.number_format),
-            )
-        }
-    }
-
-    fn print_language_total(&mut self, parent: &Language) -> io::Result<()> {
-        for (language, reports) in &parent.children {
-            self.print_code_stats(
-                *language,
-                &reports
-                    .iter()
-                    .map(|r| r.stats.summarise())
-                    .collect::<Vec<_>>(),
-            )?;
-        }
-        let mut subtotal = tokei::Report::new("(Total)".into());
-        let summary = parent.summarise();
-        subtotal.stats.code += summary.code;
-        subtotal.stats.comments += summary.comments;
-        subtotal.stats.blanks += summary.blanks;
-        self.print_report_with_name(&subtotal)?;
-
-        Ok(())
-    }
-
-    pub fn print_results<'a, I>(
-        &mut self,
-        languages: I,
-        compact: bool,
-        is_sorted: bool,
-    ) -> io::Result<()>
-    where
-        I: Iterator<Item = (&'a LanguageType, &'a Language)>,
-    {
-        let (a, b): (Vec<_>, Vec<_>) = languages
-            .filter(|(_, v)| !v.is_empty())
-            .partition(|(_, l)| compact || l.children.is_empty());
-        let mut first = true;
-
-        for languages in &[&a, &b] {
-            for &(name, language) in *languages {
-                let has_children = !(compact || language.children.is_empty());
-                if first {
-                    first = false;
-                } else if has_children || self.list_files {
-                    self.print_subrow()?;
-                }
-
-                self.print_language(language, name.name())?;
-                if has_children {
-                    self.print_language_total(language)?;
-                }
-
-                if self.list_files {
-                    self.print_subrow()?;
-                    let mut reports: Vec<&Report> = language.reports.iter().collect();
-                    if !is_sorted {
-                        reports.sort_by(|&a, &b| a.name.cmp(&b.name));
-                    }
-                    if compact {
-                        for &report in &reports {
-                            writeln!(self.writer, "{:1$}", report, self.path_length)?;
-                        }
-                    } else {
-                        let (a, b): (Vec<&Report>, Vec<&Report>) =
-                            reports.iter().partition(|&r| r.stats.blobs.is_empty());
-                        for reports in &[&a, &b] {
-                            let mut first = true;
-                            for report in reports.iter() {
-                                if report.stats.blobs.is_empty() {
-                                    writeln!(self.writer, "{:1$}", report, self.path_length)?;
-                                } else {
-                                    if first && a.is_empty() {
-                                        writeln!(self.writer, " {}", report.name.display())?;
-                                        first = false;
-                                    } else {
-                                        writeln!(
-                                            self.writer,
-                                            "-- {} {}",
-                                            report.name.display(),
-                                            "-".repeat(
-                                                self.columns
-                                                    - 4
-                                                    - report.name.display().to_string().len()
-                                            )
-                                        )?;
-                                    }
-                                    let mut new_report = (*report).clone();
-                                    new_report.name = name.to_string().into();
-                                    writeln!(
-                                        self.writer,
-                                        " |-{:1$}",
-                                        new_report,
-                                        self.path_length - 3
-                                    )?;
-                                    self.print_report_total(report, language.inaccurate)?;
-                                }
-                            }
-                        }
-                    }
-                }
+        if let Some(duplication) = duplication {
+            for warning in &duplication.warnings {
+                writeln!(self.writer, "warning: {}", warning)?;
             }
         }
 
-        Ok(())
-    }
+        // -- Collect all rows into a builder ---------------------------------
+        let mut builder = Builder::default();
+        let mut row_count: usize = 0;
 
-    fn print_row(&mut self) -> io::Result<()> {
-        writeln!(self.writer, "{}", self.row)
-    }
+        // Language summary (first section)
+        builder.push_record(header_row(" Language"));
+        row_count += 1;
 
-    fn print_subrow(&mut self) -> io::Result<()> {
-        writeln!(self.writer, "{}", self.subrow.dimmed())
-    }
+        self.push_language_rows(&mut builder, &mut row_count, languages);
 
-    fn print_report(
-        &mut self,
-        language_type: LanguageType,
-        stats: &CodeStats,
-        inaccurate: bool,
-    ) -> io::Result<()> {
-        self.print_language_name(inaccurate, &language_type.to_string(), Some(" |-"))?;
+        // Tree detail (second section)
+        let tree_header_row = row_count;
+        builder.push_record(header_row(""));
+        row_count += 1;
 
-        writeln!(
-            self.writer,
-            " {:>FILES_COLUMN_WIDTH$} {:>LINES_COLUMN_WIDTH$} {:>CODE_COLUMN_WIDTH$} {:>COMMENTS_COLUMN_WIDTH$} {:>BLANKS_COLUMN_WIDTH$}",
-            " ",
-            stats.lines().to_formatted_string(&self.number_format),
-            stats.code.to_formatted_string(&self.number_format),
-            stats.comments.to_formatted_string(&self.number_format),
-            stats.blanks.to_formatted_string(&self.number_format),
-        )
-    }
-
-    fn print_report_total(&mut self, report: &Report, inaccurate: bool) -> io::Result<()> {
-        if report.stats.blobs.is_empty() {
-            return Ok(());
+        for root in roots.iter() {
+            self.push_tree_rows(
+                &mut builder,
+                &mut row_count,
+                root,
+                "",
+                single_root,
+                Some(depth),
+            );
         }
 
-        let mut subtotal = tokei::Report::new("|- (Total)".into());
-        subtotal.stats.code += report.stats.code;
-        subtotal.stats.comments += report.stats.comments;
-        subtotal.stats.blanks += report.stats.blanks;
+        // Total row
+        let total_row = row_count;
+        builder.push_record([
+            format!(" {}", "Total".bold().blue()),
+            self.fmt(total.files).blue().to_string(),
+            self.fmt(total.lines).blue().to_string(),
+            self.fmt(total.categories.code).blue().to_string(),
+            self.fmt(total.categories.tests).blue().to_string(),
+            self.fmt(total.categories.docs).blue().to_string(),
+        ]);
 
-        for (language_type, stats) in &report.stats.blobs {
-            self.print_report(*language_type, stats, inaccurate)?;
-            subtotal.stats += stats.summarise();
-        }
+        // -- Build and render the table --------------------------------------
+        let mut table = builder.build();
+        table
+            .with(Style::empty().top('━').bottom('━').horizontals([
+                (1, HorizontalLine::new('━')),
+                (tree_header_row, HorizontalLine::new('━')),
+                (tree_header_row + 1, HorizontalLine::new('━')),
+                (total_row, HorizontalLine::new('━')),
+            ]))
+            .with(Modify::new(Columns::new(1..)).with(Alignment::right()));
 
-        self.print_report_with_name(report)?;
-
-        Ok(())
-    }
-
-    fn print_report_with_name(&mut self, report: &Report) -> io::Result<()> {
-        let name = report.name.to_string_lossy();
-        let name_length = name.len();
-
-        if name_length > self.path_length {
-            let mut formatted = String::from("|");
-            // Add 1 to the index to account for the '|' we add to the output string
-            let from = find_char_boundary(&name, name_length + 1 - self.path_length);
-            formatted.push_str(&name[from..]);
-        }
-        self.print_report_total_formatted(name, self.path_length, report)?;
+        write!(self.writer, "{table}")?;
+        writeln!(self.writer)?;
 
         Ok(())
     }
 
-    fn print_report_total_formatted(
-        &mut self,
-        name: Cow<'_, str>,
-        max_len: usize,
-        report: &Report,
-    ) -> io::Result<()> {
-        let lines_column_width: usize = FILES_COLUMN_WIDTH + 6;
-        writeln!(
-            self.writer,
-            " {: <max$} {:>lines_column_width$} {:>CODE_COLUMN_WIDTH$} {:>COMMENTS_COLUMN_WIDTH$} {:>BLANKS_COLUMN_WIDTH$}",
-            name,
-            report
-                .stats
-                .lines()
-                .to_formatted_string(&self.number_format),
-            report.stats.code.to_formatted_string(&self.number_format),
-            report
-                .stats
-                .comments
-                .to_formatted_string(&self.number_format),
-            report.stats.blanks.to_formatted_string(&self.number_format),
-            max = max_len
-        )
+    fn push_tree_rows(
+        &self,
+        builder: &mut Builder,
+        row_count: &mut usize,
+        node: &RenderNode,
+        prefix: &str,
+        single_root: bool,
+        depth: Option<ResolvedDepth>,
+    ) {
+        let colored_label = match node.kind {
+            NodeKind::Directory => format!("{}", node.label.bold().magenta()),
+            NodeKind::File => node.label.clone(),
+        };
+
+        // Badges: files get their language; directories get all languages in prevalence order.
+        let badges = if self.compact {
+            String::new()
+        } else {
+            match node.kind {
+                NodeKind::File => node
+                    .metrics
+                    .languages
+                    .keys()
+                    .next()
+                    .map(|l| format!(" {}", lang_badge(*l)))
+                    .unwrap_or_default(),
+                NodeKind::Directory => {
+                    let is_root = prefix.is_empty() && single_root;
+                    if is_root || node.metrics.languages.len() <= 1 {
+                        String::new()
+                    } else {
+                        let mut entries: Vec<_> = node.metrics.languages.iter().collect();
+                        entries.sort_by(|a, b| b.1.code.cmp(&a.1.code));
+                        let tags: Vec<String> =
+                            entries.iter().map(|(l, _)| lang_badge(**l)).collect();
+                        format!(" {}", tags.join(" "))
+                    }
+                }
+            }
+        };
+
+        let path_cell = format!(" {prefix}{colored_label}{badges}");
+
+        let (files_cell, lines_cell, code_cell, tests_cell, docs_cell) =
+            if node.kind == NodeKind::Directory {
+                (
+                    self.fmt(node.metrics.files).bold().to_string(),
+                    self.fmt(node.metrics.lines).bold().to_string(),
+                    self.fmt(node.metrics.categories.code).bold().to_string(),
+                    self.fmt(node.metrics.categories.tests).bold().to_string(),
+                    self.fmt(node.metrics.categories.docs).bold().to_string(),
+                )
+            } else {
+                (
+                    String::new(),
+                    self.fmt(node.metrics.lines),
+                    self.fmt(node.metrics.categories.code),
+                    self.fmt(node.metrics.categories.tests),
+                    self.fmt(node.metrics.categories.docs),
+                )
+            };
+
+        builder.push_record([
+            path_cell, files_cell, lines_cell, code_cell, tests_cell, docs_cell,
+        ]);
+        *row_count += 1;
+
+        // Complexity — shown when --complexity enabled (data present).
+        if node.kind == NodeKind::Directory && !self.compact {
+            if node.metrics.complexity.functions > 0 {
+                let child_prefix = format!("{prefix}  ");
+                let c = &node.metrics.complexity;
+                let summary = format!(
+                    "{} fns · avg cc {:.1} · max cc {}",
+                    self.fmt(c.functions),
+                    c.average(),
+                    c.max_cyclomatic,
+                );
+                builder.push_record([
+                    format!(" {child_prefix}{}", summary.dimmed()),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                ]);
+                *row_count += 1;
+            }
+        }
+
+        // Recurse into children
+        let next_depth = match depth {
+            Some(ResolvedDepth::Levels(0)) => return,
+            Some(ResolvedDepth::Levels(levels)) => Some(ResolvedDepth::Levels(levels - 1)),
+            Some(ResolvedDepth::File) => Some(ResolvedDepth::File),
+            None => return,
+        };
+
+        if node.children.is_empty() {
+            return;
+        }
+
+        let child_prefix = format!("{prefix}  ");
+
+        let children = self.sorted_children(&node.children);
+        for child in children {
+            self.push_tree_rows(builder, row_count, child, &child_prefix, false, next_depth);
+        }
     }
 
-    pub fn print_total(&mut self, languages: &tokei::Languages) -> io::Result<()> {
-        let total = languages.total();
-        self.print_row()?;
-        self.print_language_in_print_total(&total)?;
-        self.print_row()
+    fn push_language_rows(
+        &self,
+        builder: &mut Builder,
+        row_count: &mut usize,
+        languages: &Languages,
+    ) {
+        let (simple, with_children): (Vec<_>, Vec<_>) = languages
+            .iter()
+            .filter(|(_, v)| !v.is_empty())
+            .partition(|(_, l)| self.compact || l.children.is_empty());
+
+        for groups in &[&simple, &with_children] {
+            for &(name, language) in *groups {
+                let has_children = !(self.compact || language.children.is_empty());
+
+                let label = if language.inaccurate {
+                    format!(" {} {}", name.name().bold().magenta(), IDENT_INACCURATE)
+                } else {
+                    format!(" {}", name.name().bold().magenta())
+                };
+
+                let mut cat = CategoryBreakdown::default();
+                for report in &language.reports {
+                    let summary = report.stats.summarise();
+                    cat.merge(&categorize_report(
+                        &report.name,
+                        *name,
+                        summary.code,
+                        summary.comments,
+                    ));
+                }
+
+                builder.push_record([
+                    label,
+                    self.fmt(language.reports.len()),
+                    self.fmt(language.lines()),
+                    self.fmt(cat.code),
+                    self.fmt(cat.tests),
+                    self.fmt(cat.docs),
+                ]);
+                *row_count += 1;
+
+                if has_children {
+                    self.push_language_children(builder, row_count, language, &cat);
+                }
+            }
+        }
     }
+
+    fn push_language_children(
+        &self,
+        builder: &mut Builder,
+        row_count: &mut usize,
+        parent: &Language,
+        parent_cat: &CategoryBreakdown,
+    ) {
+        let mut total_cat = parent_cat.clone();
+
+        for (child_type, reports) in &parent.children {
+            if reports.is_empty() {
+                continue;
+            }
+
+            let mut code = 0;
+            let mut comments = 0;
+            let mut blanks = 0;
+            for stats in reports.iter().map(|r| r.stats.summarise()) {
+                code += stats.code;
+                comments += stats.comments;
+                blanks += stats.blanks;
+            }
+
+            let mut cat = CategoryBreakdown::default();
+            if is_doc_language(*child_type) {
+                cat.docs += code + comments;
+            } else {
+                cat.code += code;
+                cat.docs += comments;
+            }
+            total_cat.merge(&cat);
+
+            builder.push_record([
+                format!(" ├─ {child_type}"),
+                self.fmt(reports.len()),
+                self.fmt(code + comments + blanks),
+                self.fmt(cat.code),
+                self.fmt(cat.tests),
+                self.fmt(cat.docs),
+            ]);
+            *row_count += 1;
+        }
+
+        let summary = parent.summarise();
+        builder.push_record([
+            " (Total)".to_string(),
+            String::new(),
+            self.fmt(summary.lines()),
+            self.fmt(total_cat.code),
+            self.fmt(total_cat.tests),
+            self.fmt(total_cat.docs),
+        ]);
+        *row_count += 1;
+    }
+
+    fn sorted_children<'a>(
+        &self,
+        children: &'a BTreeMap<String, RenderNode>,
+    ) -> Vec<&'a RenderNode> {
+        let mut nodes = children.values().collect::<Vec<_>>();
+        nodes.sort_by(|left, right| self.compare_nodes(left, right));
+        nodes
+    }
+
+    fn compare_nodes(&self, left: &RenderNode, right: &RenderNode) -> Ordering {
+        let kind_cmp = match (left.kind, right.kind) {
+            (NodeKind::Directory, NodeKind::File) => Ordering::Less,
+            (NodeKind::File, NodeKind::Directory) => Ordering::Greater,
+            _ => Ordering::Equal,
+        };
+        if kind_cmp != Ordering::Equal {
+            return kind_cmp;
+        }
+
+        if let Some(sort) = self.sort {
+            let metric_cmp = match sort {
+                Sort::Blanks => right.metrics.blanks.cmp(&left.metrics.blanks),
+                Sort::Comments => right.metrics.comments.cmp(&left.metrics.comments),
+                Sort::Code => right.metrics.code.cmp(&left.metrics.code),
+                Sort::Files => right.metrics.files.cmp(&left.metrics.files),
+                Sort::Lines => right.metrics.lines.cmp(&left.metrics.lines),
+            };
+            let metric_cmp = if self.sort_reverse {
+                metric_cmp.reverse()
+            } else {
+                metric_cmp
+            };
+            if metric_cmp != Ordering::Equal {
+                return metric_cmp;
+            }
+        }
+
+        left.label.cmp(&right.label)
+    }
+
+    fn fmt(&self, value: usize) -> String {
+        if value == 0 {
+            "-".dimmed().to_string()
+        } else {
+            value.to_formatted_string(&self.number_format)
+        }
+    }
+}
+
+/// Returns a GitHub-style colored badge for a language type.
+fn lang_badge(lang: LanguageType) -> String {
+    let name = lang.name();
+    // GitHub linguist colors (bg_r, bg_g, bg_b, fg_r, fg_g, fg_b).
+    let (br, bg, bb, fr, fg, fb) = match name {
+        "Rust" => (0xDE, 0xA5, 0x84, 0, 0, 0),
+        "Python" => (0x35, 0x72, 0xA5, 255, 255, 255),
+        "JavaScript" => (0xF1, 0xE0, 0x5A, 0, 0, 0),
+        "TypeScript" | "TSX" => (0x31, 0x78, 0xC6, 255, 255, 255),
+        "HTML" => (0xE3, 0x4C, 0x26, 255, 255, 255),
+        "CSS" => (0x56, 0x3D, 0x7C, 255, 255, 255),
+        "Markdown" => (0x08, 0x3F, 0xA1, 255, 255, 255),
+        "JSON" | "JSON5" => (0x29, 0x29, 0x29, 255, 255, 255),
+        "TOML" => (0x9C, 0x42, 0x21, 255, 255, 255),
+        "YAML" => (0xCB, 0x17, 0x1E, 255, 255, 255),
+        "Shell" | "Bash" | "Zsh" | "Fish" => (0x89, 0xE0, 0x51, 0, 0, 0),
+        "Ruby" => (0x70, 0x15, 0x16, 255, 255, 255),
+        "Go" => (0x00, 0xAD, 0xD8, 0, 0, 0),
+        "Java" => (0xB0, 0x72, 0x19, 255, 255, 255),
+        "Kotlin" => (0xA9, 0x7B, 0xFF, 0, 0, 0),
+        "Swift" => (0xF0, 0x52, 0x38, 255, 255, 255),
+        "C" => (0x55, 0x55, 0x55, 255, 255, 255),
+        "C++" => (0xF3, 0x4B, 0x7D, 255, 255, 255),
+        "C#" => (0x17, 0x8E, 0x00, 255, 255, 255),
+        "Dart" => (0x00, 0xB4, 0xAB, 255, 255, 255),
+        "Lua" => (0x00, 0x00, 0x80, 255, 255, 255),
+        "PHP" => (0x47, 0x78, 0x93, 255, 255, 255),
+        "Perl" => (0x02, 0x98, 0xC3, 255, 255, 255),
+        "R" => (0x19, 0x8C, 0xE7, 255, 255, 255),
+        "Scala" => (0xC2, 0x2D, 0x40, 255, 255, 255),
+        "Haskell" => (0x5E, 0x51, 0x86, 255, 255, 255),
+        "Elixir" => (0x6E, 0x40, 0x93, 255, 255, 255),
+        "Erlang" => (0xB8, 0x36, 0x98, 255, 255, 255),
+        "Zig" => (0xEC, 0x91, 0x5C, 0, 0, 0),
+        "Nix" => (0x7E, 0xB8, 0xDA, 0, 0, 0),
+        "SQL" => (0xE3, 0x8C, 0x00, 0, 0, 0),
+        "Dockerfile" => (0x38, 0x4D, 0x54, 255, 255, 255),
+        "Makefile" | "CMake" => (0x42, 0x7B, 0x19, 255, 255, 255),
+        _ => (0x58, 0x58, 0x58, 255, 255, 255),
+    };
+    format!("{}", name.truecolor(fr, fg, fb).on_truecolor(br, bg, bb))
+}
+
+fn header_row(label: &str) -> [String; 6] {
+    [
+        format!("{}", label.bold().blue()),
+        "Files".bold().blue().to_string(),
+        "Lines".bold().blue().to_string(),
+        "Code".bold().blue().to_string(),
+        "Tests".bold().blue().to_string(),
+        "Docs".bold().blue().to_string(),
+    ]
+}
+
+// ---------------------------------------------------------------------------
+// Tree data structures
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum NodeKind {
+    Directory,
+    File,
+}
+
+#[derive(Clone, Debug, Default)]
+struct LanguageStats {
+    files: usize,
+    lines: usize,
+    code: usize,
+    comments: usize,
+    blanks: usize,
+}
+
+impl LanguageStats {
+    fn merge(&mut self, other: &Self) {
+        self.files += other.files;
+        self.lines += other.lines;
+        self.code += other.code;
+        self.comments += other.comments;
+        self.blanks += other.blanks;
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct EmbeddedStats {
+    code: usize,
+    comments: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+struct ComplexityTotals {
+    functions: usize,
+    total_cyclomatic: u64,
+    max_cyclomatic: u64,
+}
+
+impl ComplexityTotals {
+    fn average(&self) -> f64 {
+        if self.functions == 0 {
+            0.0
+        } else {
+            self.total_cyclomatic as f64 / self.functions as f64
+        }
+    }
+
+    fn merge(&mut self, other: &Self) {
+        self.functions += other.functions;
+        self.total_cyclomatic += other.total_cyclomatic;
+        self.max_cyclomatic = self.max_cyclomatic.max(other.max_cyclomatic);
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct DuplicationTotals {
+    exact_group_ids: BTreeSet<usize>,
+    near_group_ids: BTreeSet<usize>,
+    exact_lines: usize,
+    near_lines: usize,
+}
+
+impl DuplicationTotals {
+    fn merge(&mut self, other: &Self) {
+        self.exact_group_ids
+            .extend(other.exact_group_ids.iter().copied());
+        self.near_group_ids
+            .extend(other.near_group_ids.iter().copied());
+        self.exact_lines += other.exact_lines;
+        self.near_lines += other.near_lines;
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct TreeMetrics {
+    files: usize,
+    lines: usize,
+    code: usize,
+    comments: usize,
+    blanks: usize,
+    languages: BTreeMap<LanguageType, LanguageStats>,
+    embedded: BTreeMap<LanguageType, EmbeddedStats>,
+    categories: CategoryBreakdown,
+    complexity: ComplexityTotals,
+    duplication: DuplicationTotals,
+}
+
+impl TreeMetrics {
+    fn merge(&mut self, other: &Self) {
+        self.files += other.files;
+        self.lines += other.lines;
+        self.code += other.code;
+        self.comments += other.comments;
+        self.blanks += other.blanks;
+
+        for (language, stats) in &other.languages {
+            self.languages.entry(*language).or_default().merge(stats);
+        }
+
+        for (language, stats) in &other.embedded {
+            let entry = self.embedded.entry(*language).or_default();
+            entry.code += stats.code;
+            entry.comments += stats.comments;
+        }
+
+        self.categories.merge(&other.categories);
+        self.complexity.merge(&other.complexity);
+        self.duplication.merge(&other.duplication);
+    }
+}
+
+#[derive(Clone, Debug)]
+struct RenderNode {
+    label: String,
+    kind: NodeKind,
+    metrics: TreeMetrics,
+    children: BTreeMap<String, RenderNode>,
+}
+
+impl RenderNode {
+    fn new(label: String, kind: NodeKind) -> Self {
+        Self {
+            label,
+            kind,
+            metrics: TreeMetrics::default(),
+            children: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct RootSpec {
+    normalized: PathBuf,
+    kind: NodeKind,
+}
+
+// ---------------------------------------------------------------------------
+// Tree building
+// ---------------------------------------------------------------------------
+
+fn build_render_roots(
+    inputs: &[&str],
+    languages: &Languages,
+    duplication: Option<&DuplicationReport>,
+    cwd: &Path,
+) -> Vec<RenderNode> {
+    let mut roots = Vec::new();
+    let mut specs = Vec::new();
+
+    for input in inputs {
+        let input_path = PathBuf::from(input);
+        let normalized = normalize_path(cwd, &input_path);
+        let kind = std::fs::metadata(&input_path)
+            .map(|metadata| {
+                if metadata.is_file() {
+                    NodeKind::File
+                } else {
+                    NodeKind::Directory
+                }
+            })
+            .unwrap_or(NodeKind::Directory);
+
+        roots.push(RenderNode::new((*input).to_string(), kind));
+        specs.push(RootSpec { normalized, kind });
+    }
+
+    let duplication_by_file = duplication
+        .map(|report| build_duplication_index(report, cwd))
+        .unwrap_or_default();
+
+    for (language_type, language) in languages {
+        for report in &language.reports {
+            let report_path = normalize_path(cwd, &report.name);
+            let Some(root_index) = match_root(&report_path, &specs) else {
+                continue;
+            };
+            let metrics = report_metrics(
+                *language_type,
+                report,
+                duplication_by_file.get(&report_path),
+            );
+            insert_report(
+                &mut roots[root_index],
+                &specs[root_index],
+                &report_path,
+                metrics,
+            );
+        }
+    }
+
+    roots
+}
+
+fn build_duplication_index(
+    report: &DuplicationReport,
+    cwd: &Path,
+) -> BTreeMap<PathBuf, DuplicationTotals> {
+    let mut index = BTreeMap::new();
+
+    for (group_index, group) in report.groups.iter().enumerate() {
+        for member in &group.members {
+            let entry = index
+                .entry(normalize_path(cwd, &member.path))
+                .or_insert_with(DuplicationTotals::default);
+            let lines = member.end_line.saturating_sub(member.start_line) + 1;
+
+            match group.kind {
+                DuplicateKind::Exact => {
+                    entry.exact_group_ids.insert(group_index);
+                    entry.exact_lines += lines;
+                }
+                DuplicateKind::Near => {
+                    entry.near_group_ids.insert(group_index);
+                    entry.near_lines += lines;
+                }
+            }
+        }
+    }
+
+    index
+}
+
+fn match_root(report_path: &Path, specs: &[RootSpec]) -> Option<usize> {
+    specs
+        .iter()
+        .enumerate()
+        .filter_map(|(index, spec)| {
+            let matches = match spec.kind {
+                NodeKind::File => report_path == spec.normalized,
+                NodeKind::Directory => report_path.starts_with(&spec.normalized),
+            };
+            matches.then_some((index, spec.normalized.components().count()))
+        })
+        .max_by_key(|(_, length)| *length)
+        .map(|(index, _)| index)
+}
+
+fn insert_report(root: &mut RenderNode, spec: &RootSpec, report_path: &Path, metrics: TreeMetrics) {
+    root.metrics.merge(&metrics);
+
+    if spec.kind == NodeKind::File {
+        return;
+    }
+
+    let mut node = root;
+    let components = report_path
+        .strip_prefix(&spec.normalized)
+        .ok()
+        .into_iter()
+        .flat_map(Path::components)
+        .filter_map(|component| match component {
+            Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    for (index, component) in components.iter().enumerate() {
+        let kind = if index + 1 == components.len() {
+            NodeKind::File
+        } else {
+            NodeKind::Directory
+        };
+        node = node
+            .children
+            .entry(component.clone())
+            .or_insert_with(|| RenderNode::new(component.clone(), kind));
+        node.metrics.merge(&metrics);
+    }
+}
+
+fn report_metrics(
+    language: LanguageType,
+    report: &Report,
+    duplication: Option<&DuplicationTotals>,
+) -> TreeMetrics {
+    let summary = report.stats.summarise();
+    let mut metrics = TreeMetrics {
+        files: 1,
+        lines: summary.lines(),
+        code: summary.code,
+        comments: summary.comments,
+        blanks: summary.blanks,
+        ..TreeMetrics::default()
+    };
+    metrics.languages.insert(
+        language,
+        LanguageStats {
+            files: 1,
+            lines: summary.lines(),
+            code: summary.code,
+            comments: summary.comments,
+            blanks: summary.blanks,
+        },
+    );
+
+    for (embedded_language, stats) in &report.stats.blobs {
+        let summary = stats.summarise();
+        metrics.embedded.insert(
+            *embedded_language,
+            EmbeddedStats {
+                code: summary.code,
+                comments: summary.comments,
+            },
+        );
+    }
+
+    metrics.categories.merge(&categorize_report(
+        &report.name,
+        language,
+        summary.code,
+        summary.comments,
+    ));
+
+    if let Some(complexity) = &report.complexity {
+        for summary in complexity.summary.values() {
+            metrics.complexity.functions += summary.functions;
+            metrics.complexity.total_cyclomatic += summary.total_cyclomatic;
+            metrics.complexity.max_cyclomatic = metrics
+                .complexity
+                .max_cyclomatic
+                .max(summary.max_cyclomatic);
+        }
+    }
+
+    if let Some(duplication) = duplication {
+        metrics.duplication.merge(duplication);
+    }
+
+    metrics
+}
+
+fn normalize_path(cwd: &Path, path: &Path) -> PathBuf {
+    let joined = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        cwd.join(path)
+    };
+
+    let mut normalized = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+
+    normalized
 }

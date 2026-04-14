@@ -38,6 +38,10 @@ Tokei is a program that displays statistics about your code. Tokei will show the
 
 ## [API Documentation](https://docs.rs/tokei)
 
+## MCP
+
+This repo also includes a standalone MCP server in [`tokei-mcp`](./tokei-mcp/README.md) for structured agent/tooling integrations. It exposes raw analysis plus workflow-oriented discovery, refactor, and porting views, with typed entity counts for supported AST languages.
+
 ## Table of Contents
 
 - [Features](#features)
