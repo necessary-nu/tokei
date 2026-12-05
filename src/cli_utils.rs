@@ -41,22 +41,13 @@ pub fn setup_logger(verbose_option: u64) {
 // [spec:tokei:def:cli+1]
 // [spec:tokei:def:cli.formatting]
 #[non_exhaustive]
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, Default)]
 pub enum NumberFormatStyle {
-    // 1234 (Default)
+    #[default]
     Plain,
-    // 1,234
     Commas,
-    // 1.234
     Dots,
-    // 1_234
     Underscores,
-}
-
-impl Default for NumberFormatStyle {
-    fn default() -> Self {
-        Self::Plain
-    }
 }
 
 impl FromStr for NumberFormatStyle {
@@ -97,20 +88,15 @@ impl NumberFormatStyle {
 
 /// The terminal tree depth to render.
 // [spec:tokei:def:cli+1]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum TerminalDepth {
     /// Choose a sensible depth based on the number of discovered files.
+    #[default]
     Auto,
     /// Limit the rendered tree to a number of path components below the root.
     Levels(usize),
     /// Render all the way to file leaves.
     File,
-}
-
-impl Default for TerminalDepth {
-    fn default() -> Self {
-        Self::Auto
-    }
 }
 
 // [spec:tokei:req:cli.tree-view+1]
@@ -322,7 +308,7 @@ impl<W: Write> Printer<W> {
                         String::new()
                     } else {
                         let mut entries: Vec<_> = node.metrics.languages.iter().collect();
-                        entries.sort_by(|a, b| b.1.code.cmp(&a.1.code));
+                        entries.sort_by_key(|a| std::cmp::Reverse(a.1.code));
                         let tags: Vec<String> =
                             entries.iter().map(|(l, _)| lang_badge(**l)).collect();
                         format!(" {}", tags.join(" "))
@@ -357,27 +343,27 @@ impl<W: Write> Printer<W> {
         ]);
         *row_count += 1;
 
-        // Complexity — shown when --complexity enabled (data present).
-        if node.kind == NodeKind::Directory && !self.compact {
-            if node.metrics.complexity.functions > 0 {
-                let child_prefix = format!("{prefix}  ");
-                let c = &node.metrics.complexity;
-                let summary = format!(
-                    "{} fns · avg cc {:.1} · max cc {}",
-                    self.fmt(c.functions),
-                    c.average(),
-                    c.max_cyclomatic,
-                );
-                builder.push_record([
-                    format!(" {child_prefix}{}", summary.dimmed()),
-                    String::new(),
-                    String::new(),
-                    String::new(),
-                    String::new(),
-                    String::new(),
-                ]);
-                *row_count += 1;
-            }
+        if node.kind == NodeKind::Directory
+            && !self.compact
+            && node.metrics.complexity.functions > 0
+        {
+            let child_prefix = format!("{prefix}  ");
+            let c = &node.metrics.complexity;
+            let summary = format!(
+                "{} fns · avg cc {:.1} · max cc {}",
+                self.fmt(c.functions),
+                c.average(),
+                c.max_cyclomatic,
+            );
+            builder.push_record([
+                format!(" {child_prefix}{}", summary.dimmed()),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ]);
+            *row_count += 1;
         }
 
         // Recurse into children
@@ -568,7 +554,10 @@ impl<W: Write> Printer<W> {
     }
 }
 
-const LANG_BADGE_COLORS: &[(&str, (u8, u8, u8), (u8, u8, u8))] = &[
+type Rgb = (u8, u8, u8);
+type LangBadgeColor = (&'static str, Rgb, Rgb);
+
+const LANG_BADGE_COLORS: &[LangBadgeColor] = &[
     ("Rust", (0xDE, 0xA5, 0x84), (0, 0, 0)),
     ("Python", (0x35, 0x72, 0xA5), (255, 255, 255)),
     ("JavaScript", (0xF1, 0xE0, 0x5A), (0, 0, 0)),

@@ -183,12 +183,11 @@ fn analyze_returns_cached_analysis_and_summary_rollups() {
                 .iter()
                 .any(|report| report["name"].as_str() == Some("src/lib.rs")))
     );
-    assert_eq!(
+    assert!(
         analysis["analysis"]["Complexity"]["Rust"]["functions"][0]["path"]
             .as_str()
             .unwrap_or_default()
-            .starts_with("src/"),
-        true
+            .starts_with("src/")
     );
 
     let summary = client.call_tool(
@@ -238,19 +237,17 @@ fn analyze_returns_cached_analysis_and_summary_rollups() {
         summary["errors"]["warnings"].as_array().map(Vec::len),
         Some(0)
     );
-    assert_eq!(
+    assert!(
         summary["topFiles"][0]["path"]
             .as_str()
             .unwrap_or_default()
-            .starts_with("src/"),
-        true
+            .starts_with("src/")
     );
-    assert_eq!(
+    assert!(
         summary["topDuplicateGroups"][0]["members"][0]["path"]
             .as_str()
             .unwrap_or_default()
-            .starts_with("src/"),
-        true
+            .starts_with("src/")
     );
 }
 
@@ -317,7 +314,11 @@ fn summary_includes_fidelity_summary_and_missing_sections() {
         analysis["availableSections"]["fidelity"]["present"].as_bool(),
         Some(true)
     );
-    assert_eq!(analysis["analysis"]["Fidelity"]["Total"]["scopes"]["prod"]["kinds"]["declarations"]["children"].get("src").is_some(), true);
+    assert!(
+        analysis["analysis"]["Fidelity"]["Total"]["scopes"]["prod"]["kinds"]["declarations"]["children"]
+            .get("src")
+            .is_some()
+    );
 
     let summary = client.call_tool(
         "tokei_summary",
@@ -355,11 +356,10 @@ fn summary_includes_fidelity_summary_and_missing_sections() {
         summary["fidelitySummary"]["mode"].as_str(),
         Some("semantic")
     );
-    assert_eq!(
+    assert!(
         summary["fidelitySummary"]["scopes"]["prod"]["kinds"]["declarations"]["paths"]["children"]
             .get("src")
-            .is_some(),
-        true
+            .is_some()
     );
 }
 

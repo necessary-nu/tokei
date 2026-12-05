@@ -87,6 +87,22 @@ children (
                 priority 3
                 kind @chore
                 deps (output.cli-clap-derive-and-tabled)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T15:50:04.144003Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T15:51:06.260182Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }

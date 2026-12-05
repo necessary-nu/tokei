@@ -58,7 +58,7 @@ pub async fn handle_tool_call(
 // [spec:tokei:def:mcp.languages]
 fn tokei_languages(_arguments: &Value) -> AppResult<Value> {
     let languages = LanguageType::list()
-        .into_iter()
+        .iter()
         .map(|(language, extensions)| {
             json!({
                 "language": language.name(),

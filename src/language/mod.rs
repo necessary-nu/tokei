@@ -158,18 +158,13 @@ impl Language {
     /// ```
     // [spec:tokei:sem:registry.sort-reports]
     pub fn sort_by(&mut self, category: Sort) {
+        use std::cmp::Reverse;
         match category {
-            Sort::Blanks => self
-                .reports
-                .sort_by(|a, b| b.stats.blanks.cmp(&a.stats.blanks)),
-            Sort::Comments => self
-                .reports
-                .sort_by(|a, b| b.stats.comments.cmp(&a.stats.comments)),
-            Sort::Code => self.reports.sort_by(|a, b| b.stats.code.cmp(&a.stats.code)),
+            Sort::Blanks => self.reports.sort_by_key(|r| Reverse(r.stats.blanks)),
+            Sort::Comments => self.reports.sort_by_key(|r| Reverse(r.stats.comments)),
+            Sort::Code => self.reports.sort_by_key(|r| Reverse(r.stats.code)),
             Sort::Files => self.reports.sort_by(|a, b| a.name.cmp(&b.name)),
-            Sort::Lines => self
-                .reports
-                .sort_by(|a, b| b.stats.lines().cmp(&a.stats.lines())),
+            Sort::Lines => self.reports.sort_by_key(|r| Reverse(r.stats.lines())),
         }
     }
 }

@@ -127,15 +127,15 @@ mod tests {
     // [spec:tokei:req:parser.line-comments-and-fortran/test]
     #[test]
     fn trim() {
-        assert!([b' ', b' ', b' '].trim().is_empty());
-        assert!([b' ', b'\r', b'\n'].trim().is_empty());
-        assert!([b'\n'].trim().is_empty());
+        assert!(b"   ".trim().is_empty());
+        assert!(b" \r\n".trim().is_empty());
+        assert!(b"\n".trim().is_empty());
         assert!([].trim().is_empty());
 
-        assert_eq!([b'a', b'b'], [b'a', b'b'].trim());
-        assert_eq!([b'h', b'i'], [b' ', b'h', b'i'].trim());
-        assert_eq!([b'h', b'i'], [b'h', b'i', b' '].trim());
-        assert_eq!([b'h', b'i'], [b' ', b'h', b'i', b' '].trim());
+        assert_eq!(b"ab", b"ab".trim());
+        assert_eq!(b"hi", b" hi".trim());
+        assert_eq!(b"hi", b"hi ".trim());
+        assert_eq!(b"hi", b" hi ".trim());
     }
 
     #[test]

@@ -193,7 +193,6 @@ impl LanguageType {
                 self.parse_lines(
                     config,
                     rest,
-                    CodeStats::new(),
                     syntax,
                     collect_code_lines,
                     base_line_number,
@@ -244,15 +243,7 @@ impl LanguageType {
             };
             (stats, line_metrics)
         } else {
-            self.parse_lines(
-                config,
-                text,
-                CodeStats::new(),
-                syntax,
-                collect_code_lines,
-                0,
-                0,
-            )
+            self.parse_lines(config, text, syntax, collect_code_lines, 0, 0)
         }
     }
 
@@ -261,12 +252,12 @@ impl LanguageType {
         self,
         config: &Config,
         lines: &[u8],
-        mut stats: CodeStats,
         mut syntax: SyntaxCounter,
         collect_code_lines: bool,
         mut line_number: usize,
         byte_offset_base: usize,
     ) -> (CodeStats, Option<Vec<CodeLineMetric>>) {
+        let mut stats = CodeStats::new();
         let mut stepper = LineStep::new(b'\n', 0, lines.len());
         let mut code_lines = collect_code_lines.then(Vec::new);
 

@@ -7,6 +7,9 @@ platforms (
                 cmd "cargo fmt --all -- --check"
                 fix "cargo fmt --all"
             }
+            clippy {
+                cmd "cargo clippy --workspace --all-targets -- -D warnings"
+            }
             test {
                 cmd "cargo test --workspace --lib --bins --tests"
             }

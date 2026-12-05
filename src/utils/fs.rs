@@ -127,7 +127,7 @@ fn get_all_files_inner<A: AsRef<Path>>(
                 }
             };
 
-            if entry.file_type().map_or(false, |ft| ft.is_file()) {
+            if entry.file_type().is_some_and(|ft| ft.is_file()) {
                 tx.send(entry).unwrap();
             }
 
