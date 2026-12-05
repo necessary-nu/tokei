@@ -23,13 +23,13 @@ This specification covers file categorization into production code, test, and do
 
 ## Report Categorization and Rust Inline Tests
 
-> [spec:tokei:sem:output.inline-test-ratio]
+> [spec:tokei:sem:output.inline-test-ratio+1]
 > When `categorize_report(path, lang, code, comments)` attributes a report's lines into a `CategoryBreakdown`:
 >
 > - For a `FileCategory::Test` file, `code + comments` is added to `tests`.
 > - For a `FileCategory::Doc` file, `code + comments` is added to `docs`.
 > - For a `FileCategory::Code` file, `code` is attributed to `code` and `comments` to `docs`, unless `lang` is `LanguageType::Rust` and `inline_test_ratio` computes a positive ratio.
-> - For `LanguageType::Rust` files classified as `FileCategory::Code`, `inline_test_ratio` reads the file from disk, counts its lines, and locates the first line whose trimmed text equals or starts with `#[cfg(test)]`. When found at zero-based index `line_idx` in a file of `total_lines` lines, the ratio is `(total_lines - line_idx) / total_lines`; unreadable files, empty files, and files without a matching attribute yield `0.0`. When the ratio is positive, `test_code = round(code * ratio)` and `test_comments = round(comments * ratio)` are shifted into `tests` (`tests = test_code + test_comments`), leaving `code - test_code` in `code` and `comments - test_comments` in `docs`.
+> - For `LanguageType::Rust` files classified as `FileCategory::Code`, `inline_test_ratio` parses the file with tree-sitter and marks every line spanned by an AST `mod_item` carrying `#[cfg(test)]` / `#![cfg(test)]` or a `function_item` carrying a test attribute (`#[test]`, `#[tokio::test]`, `#[async_std::test]`, `#[rstest]`), ignoring occurrences inside comments or strings; the ratio is `marked_test_lines / total_lines` (yielding `0.0` for unreadable, empty, or unparseable files and files without inline test items). When the ratio is positive, `test_code = round(code * ratio)` and `test_comments = round(comments * ratio)` are shifted into `tests` (`tests = test_code + test_comments`), leaving `code - test_code` in `code` and `comments - test_comments` in `docs`.
 
 ## Analysis and Category Sections
 

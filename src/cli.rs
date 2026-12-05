@@ -9,7 +9,7 @@ use tokei::{
 };
 
 use crate::{
-    cli_utils::{crate_version, parse_or_exit, NumberFormatStyle, TerminalDepth},
+    cli_utils::{crate_version, NumberFormatStyle, TerminalDepth},
     input::Format,
 };
 
@@ -66,8 +66,8 @@ pub struct Cli {
 
 impl Cli {
     // [spec:tokei:req:cli.config-precedence]
-    pub fn from_args() -> Self {
-        let matches = clap::Command::new("tokei")
+    fn command() -> clap::Command {
+        clap::Command::new("tokei")
             .version(crate_version())
             .author("Erin P. <xampprocky@gmail.com> + Contributors")
             .styles(clap_cargo::style::CLAP_STYLING)
@@ -323,10 +323,38 @@ impl Cli {
                         3: enable file level trace. Not recommended on multiple files",
                     ),
             )
-            .get_matches();
+    }
 
+    // [spec:tokei:req:cli.config-precedence]
+    pub fn from_args() -> Self {
+        let matches = Self::command().get_matches();
+        let verbose = matches.get_count("verbose") as u64;
+        let cli = Self::from_matches(matches).unwrap_or_else(|err| {
+            eprintln!("Error:\n{}", err);
+            process::exit(1);
+        });
+        crate::cli_utils::setup_logger(verbose);
+        debug!("CLI Config: {:#?}", cli);
+        cli
+    }
+
+    #[cfg(test)]
+    #[allow(dead_code)]
+    pub(crate) fn try_from_args<I, T>(args: I) -> Result<Self, String>
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<std::ffi::OsString> + Clone,
+    {
+        let matches = Self::command()
+            .try_get_matches_from(args)
+            .map_err(|err| err.to_string())?;
+        Self::from_matches(matches)
+    }
+
+    // [spec:tokei:req:cli.config-precedence]
+    fn from_matches(matches: ArgMatches) -> Result<Self, String> {
         let columns = matches.get_one::<usize>("columns").cloned();
-        // [spec:tokei:req:cli.tree-view]
+        // [spec:tokei:req:cli.tree-view+1]
         let depth = if matches.get_flag("files") {
             TerminalDepth::File
         } else if let Some(depth) = matches.get_one::<TerminalDepth>("depth").copied() {
@@ -342,7 +370,6 @@ impl Cli {
         let no_ignore_dot = matches.get_flag("no_ignore_dot");
         let no_ignore_vcs = matches.get_flag("no_ignore_vcs");
         let print_languages = matches.get_flag("languages");
-        let verbose = matches.get_count("verbose") as u64;
         let compact = matches.get_flag("compact");
         let fidelity = matches.get_one::<FidelityMode>("fidelity").copied();
         let fidelity_depth = matches
@@ -356,11 +383,10 @@ impl Cli {
             .copied()
             .unwrap_or(0.8);
         if !(0.0..=1.0).contains(&duplicate_threshold) {
-            eprintln!(
-                "Error:\n--duplicate-threshold must be between 0.0 and 1.0, got {}",
+            return Err(format!(
+                "--duplicate-threshold must be between 0.0 and 1.0, got {}",
                 duplicate_threshold
-            );
-            process::exit(1);
+            ));
         }
         let duplicate_min_nodes = matches
             .get_one::<usize>("duplicate_min_nodes")
@@ -382,31 +408,24 @@ impl Cli {
 
         let num_format_style = matches
             .get_one::<String>("num_format_style")
-            .map(parse_or_exit::<NumberFormatStyle>)
+            .map(|s| NumberFormatStyle::from_str(s))
+            .transpose()?
             .unwrap_or_default();
 
-        let number_format = match num_format_style.get_format() {
-            Ok(format) => format,
-            Err(e) => {
-                eprintln!("Error:\n{}", e);
-                process::exit(1);
-            }
-        };
+        let number_format = num_format_style.get_format().map_err(|e| e.to_string())?;
 
         let sort = matches.get_one::<String>("sort");
         let rsort = matches.get_one::<String>("rsort");
-        let sort = sort.or(rsort).map(parse_or_exit);
+        let sort = sort.or(rsort).map(|s| Sort::from_str(s)).transpose()?;
         let sort_reverse = rsort.is_some();
 
-        // Format category is overly accepting by clap (so the user knows what
-        // is supported) but this will fail if support is not compiled in and
-        // give a useful error to the user.
         let output = matches.get_one("output").cloned();
-        let streaming = matches.get_one::<String>("streaming").map(parse_or_exit);
+        let streaming = matches
+            .get_one::<String>("streaming")
+            .map(|s| Streaming::from_str(s))
+            .transpose()?;
 
-        crate::cli_utils::setup_logger(verbose);
-
-        let cli = Cli {
+        Ok(Cli {
             matches,
             columns,
             depth,
@@ -430,11 +449,7 @@ impl Cli {
             duplicate_min_nodes,
             duplicate_min_lines,
             number_format,
-        };
-
-        debug!("CLI Config: {:#?}", cli);
-
-        cli
+        })
     }
 
     pub fn file_input(&self) -> Option<&String> {
@@ -585,7 +600,7 @@ impl Cli {
         config
     }
 
-    // [spec:tokei:req:cli.serialization]
+    // [spec:tokei:req:cli.serialization+1]
     pub fn print_input_parse_failure(input_filename: &str) {
         eprintln!("Error:\n Failed to parse input file: {}", input_filename);
 

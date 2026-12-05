@@ -343,6 +343,22 @@ children (
                     output.machine
                     output.cli
                 )
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T14:14:07.22055Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:17:59.314891Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

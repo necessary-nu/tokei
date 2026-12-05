@@ -15,8 +15,35 @@ use tokei::{
 
 use crate::{cli::Cli, cli_utils::Printer, input::add_input};
 
+// [spec:tokei:req:cli.config-precedence]
+fn resolve_columns(
+    cli_columns: Option<usize>,
+    config_columns: Option<usize>,
+    term_width: Option<usize>,
+) -> usize {
+    cli_columns
+        .or(config_columns)
+        .or(term_width)
+        .unwrap_or(FALLBACK_ROW_LEN)
+        .max(FALLBACK_ROW_LEN)
+}
+
 // [spec:tokei:def:cli]
 fn main() -> Result<(), Box<dyn Error>> {
+    match run() {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            if let Some(io_err) = err.downcast_ref::<io::Error>() {
+                if io_err.kind() == io::ErrorKind::BrokenPipe {
+                    return Ok(());
+                }
+            }
+            Err(err)
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
     let mut cli = Cli::from_args();
 
     if cli.print_languages {
@@ -26,7 +53,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let config = cli.override_config(Config::from_config_files());
     let mut languages = Languages::new();
 
-    // [spec:tokei:req:cli.serialization]
+    // [spec:tokei:req:cli.serialization+1]
     if let Some(input) = cli.file_input() {
         if !add_input(input, &mut languages) {
             Cli::print_input_parse_failure(input);
@@ -49,12 +76,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     // [spec:tokei:req:cli.config-precedence]
-    let columns = cli
-        .columns
-        .or(config.columns)
-        .or_else(|| term_size::dimensions().map(|(w, _)| w))
-        .unwrap_or(FALLBACK_ROW_LEN)
-        .max(FALLBACK_ROW_LEN);
+    let columns = resolve_columns(
+        cli.columns,
+        config.columns,
+        term_size::dimensions().map(|(w, _)| w),
+    );
 
     // [spec:tokei:sem:cli.streaming]
     if cli.streaming == Some(crate::cli::Streaming::Simple) {
@@ -108,18 +134,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         None
     };
 
-    // [spec:tokei:req:cli.serialization]
+    // [spec:tokei:req:cli.serialization+1]
     if let Some(format) = cli.output {
-        print!(
-            "{}",
-            format
-                .print(
-                    &languages,
-                    cli.fidelity.map(|_| cli.fidelity_depth),
-                    duplication.as_ref(),
-                )
-                .unwrap()
-        );
+        let rendered = format.print(
+            &languages,
+            cli.fidelity.map(|_| cli.fidelity_depth),
+            duplication.as_ref(),
+        )?;
+        use io::Write;
+        io::stdout().write_all(rendered.as_bytes())?;
         process::exit(0);
     }
 
@@ -133,7 +156,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         cli.number_format,
     );
 
-    // [spec:tokei:req:cli.tree-view]
+    // [spec:tokei:req:cli.tree-view+1]
     if languages.iter().any(|(_, lang)| lang.inaccurate) {
         printer.print_inaccuracy_warning()?;
     }

@@ -18,7 +18,7 @@ macro_rules! supported_formats {
         ///
         /// To enable all formats compile with the `all` feature.
         // [spec:tokei:def:cli]
-        // [spec:tokei:req:cli.serialization]
+        // [spec:tokei:req:cli.serialization+1]
         #[cfg_attr(test, derive(strum_macros::EnumIter))]
         #[derive(Debug, Clone)]
         pub enum Format {
@@ -39,12 +39,6 @@ macro_rules! supported_formats {
                 ]
             }
 
-            pub fn all() -> &'static [&'static str] {
-                &[
-                    $( stringify!($name) ),+
-                ]
-            }
-
             pub fn all_feature_names() -> &'static [&'static str] {
                 &[
                     $( $feature ),+
@@ -59,7 +53,7 @@ macro_rules! supported_formats {
                 ]
             }
 
-            // [spec:tokei:req:cli.serialization]
+            // [spec:tokei:req:cli.serialization+1]
             pub fn parse(input: &str) -> Option<LanguageMap> {
                 if input.is_empty() {
                     return None
@@ -85,7 +79,7 @@ macro_rules! supported_formats {
                 None
             }
 
-            // [spec:tokei:req:cli.serialization]
+            // [spec:tokei:req:cli.serialization+1]
             pub fn print(
                 &self,
                 languages: &Languages,
@@ -106,7 +100,7 @@ macro_rules! supported_formats {
             }
         }
 
-        // [spec:tokei:req:cli.serialization]
+        // [spec:tokei:req:cli.serialization+1]
         impl FromStr for Format {
             type Err = String;
 
@@ -151,29 +145,22 @@ supported_formats!(
         },
         |languages| serde_cbor::to_vec(&languages).map(hex::encode),
 
-    (json, "json", Json [serde_json]) =>
-        serde_json::from_str,
-        serde_json::to_string,
-
     (yaml, "yaml", Yaml [serde_yaml]) =>
         serde_yaml::from_str,
         serde_yaml::to_string,
 );
 
-// [spec:tokei:req:cli.serialization]
+// [spec:tokei:req:cli.serialization+1]
 pub fn add_input(input: &str, languages: &mut Languages) -> bool {
     use std::fs::File;
     use std::io::Read;
 
     let map = match File::open(input) {
         Ok(mut file) => {
-            let contents = {
-                let mut contents = String::new();
-                file.read_to_string(&mut contents)
-                    .expect("Couldn't read file");
-                contents
-            };
-
+            let mut contents = String::new();
+            if file.read_to_string(&mut contents).is_err() {
+                return false;
+            }
             convert_input(&contents)
         }
         Err(_) => {
@@ -210,7 +197,7 @@ mod tests {
 
     use std::path::Path;
 
-    // [spec:tokei:req:cli.serialization/test]
+    // [spec:tokei:req:cli.serialization+1/test]
     #[test]
     fn formatting_print_matches_parse() {
         // Get language results from sample dir

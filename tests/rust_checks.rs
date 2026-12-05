@@ -270,8 +270,8 @@ fn cli_json_output_includes_complexity_and_duplication_sections() {
 }
 
 #[test]
-// [spec:tokei:req:cli.tree-view/test]
-// [spec:tokei:req:cli.summary-table/test]
+// [spec:tokei:req:cli.tree-view+1/test]
+// [spec:tokei:req:cli.summary-table+1/test]
 fn cli_text_output_inlines_complexity_and_duplication_on_tree() {
     let tempdir = duplication_project();
     let bin = env!("CARGO_BIN_EXE_tokei");

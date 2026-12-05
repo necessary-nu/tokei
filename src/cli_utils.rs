@@ -1,10 +1,8 @@
 use std::{
     cmp::Ordering,
-    collections::{BTreeMap, BTreeSet},
-    fmt,
+    collections::BTreeMap,
     io::{self, Write},
     path::{Component, Path, PathBuf},
-    process,
     str::FromStr,
 };
 
@@ -21,11 +19,8 @@ use tabled::{
 };
 
 use crate::input::Format;
-use tokei::classify::{categorize_report, is_doc_language, CategoryBreakdown};
-use tokei::{
-    DuplicateKind, DuplicationReport, FidelityDepth, Language, LanguageType, Languages, Report,
-    Sort,
-};
+use tokei::classify::{categorize_report, CategoryBreakdown};
+use tokei::{DuplicationReport, FidelityDepth, Language, LanguageType, Languages, Report, Sort};
 
 const IDENT_INACCURATE: &str = "(!)";
 
@@ -57,18 +52,7 @@ pub fn setup_logger(verbose_option: u64) {
     };
 
     builder.filter(None, filter_level);
-    builder.init();
-}
-
-pub fn parse_or_exit<T>(s: impl AsRef<str>) -> T
-where
-    T: FromStr,
-    T::Err: fmt::Display,
-{
-    T::from_str(s.as_ref()).unwrap_or_else(|e| {
-        eprintln!("Error:\n{}", e);
-        process::exit(1);
-    })
+    let _ = builder.try_init();
 }
 
 // [spec:tokei:def:cli]
@@ -146,7 +130,7 @@ impl Default for TerminalDepth {
     }
 }
 
-// [spec:tokei:req:cli.tree-view]
+// [spec:tokei:req:cli.tree-view+1]
 impl FromStr for TerminalDepth {
     type Err = String;
 
@@ -163,7 +147,7 @@ impl FromStr for TerminalDepth {
     }
 }
 
-// [spec:tokei:req:cli.tree-view]
+// [spec:tokei:req:cli.tree-view+1]
 impl From<FidelityDepth> for TerminalDepth {
     fn from(value: FidelityDepth) -> Self {
         match value {
@@ -180,7 +164,7 @@ enum ResolvedDepth {
 }
 
 impl TerminalDepth {
-    // [spec:tokei:req:cli.tree-view]
+    // [spec:tokei:req:cli.tree-view+1]
     fn resolve(self, files: usize) -> ResolvedDepth {
         match self {
             Self::Auto => {
@@ -234,7 +218,7 @@ impl<W> Printer<W> {
 }
 
 impl<W: Write> Printer<W> {
-    // [spec:tokei:req:cli.tree-view]
+    // [spec:tokei:req:cli.tree-view+1]
     pub fn print_inaccuracy_warning(&mut self) -> io::Result<()> {
         writeln!(
             self.writer,
@@ -243,7 +227,7 @@ impl<W: Write> Printer<W> {
         )
     }
 
-    // [spec:tokei:req:cli.tree-view]
+    // [spec:tokei:req:cli.tree-view+1]
     pub fn print_tree(
         &mut self,
         inputs: &[&str],
@@ -251,7 +235,7 @@ impl<W: Write> Printer<W> {
         duplication: Option<&DuplicationReport>,
     ) -> io::Result<()> {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let roots = build_render_roots(inputs, languages, duplication, &cwd);
+        let roots = build_render_roots(inputs, languages, &cwd);
         let total = roots
             .iter()
             .fold(TreeMetrics::default(), |mut total, root| {
@@ -305,7 +289,7 @@ impl<W: Write> Printer<W> {
         ]);
 
         // -- Build and render the table --------------------------------------
-        // [spec:tokei:req:cli.summary-table]
+        // [spec:tokei:req:cli.summary-table+1]
         let mut table = builder.build();
         table
             .with(Style::empty().top('━').bottom('━').horizontals([
@@ -322,7 +306,7 @@ impl<W: Write> Printer<W> {
         Ok(())
     }
 
-    // [spec:tokei:req:cli.tree-view]
+    // [spec:tokei:req:cli.tree-view+1]
     fn push_tree_rows(
         &self,
         builder: &mut Builder,
@@ -434,7 +418,7 @@ impl<W: Write> Printer<W> {
         }
     }
 
-    // [spec:tokei:req:cli.summary-table]
+    // [spec:tokei:req:cli.summary-table+1]
     fn push_language_rows(
         &self,
         builder: &mut Builder,
@@ -458,19 +442,34 @@ impl<W: Write> Printer<W> {
 
                 let mut cat = CategoryBreakdown::default();
                 for report in &language.reports {
-                    let summary = report.stats.summarise();
-                    cat.merge(&categorize_report(
-                        &report.name,
-                        *name,
-                        summary.code,
-                        summary.comments,
-                    ));
+                    if has_children {
+                        cat.merge(&categorize_report(
+                            &report.name,
+                            *name,
+                            report.stats.code,
+                            report.stats.comments,
+                        ));
+                    } else {
+                        let summary = report.stats.summarise();
+                        cat.merge(&categorize_report(
+                            &report.name,
+                            *name,
+                            summary.code,
+                            summary.comments,
+                        ));
+                    }
                 }
+
+                let lines = if has_children {
+                    language.lines()
+                } else {
+                    language.summarise().lines()
+                };
 
                 builder.push_record([
                     label,
                     self.fmt(language.reports.len()),
-                    self.fmt(language.lines()),
+                    self.fmt(lines),
                     self.fmt(cat.code),
                     self.fmt(cat.tests),
                     self.fmt(cat.docs),
@@ -484,7 +483,7 @@ impl<W: Write> Printer<W> {
         }
     }
 
-    // [spec:tokei:req:cli.summary-table]
+    // [spec:tokei:req:cli.summary-table+1]
     fn push_language_children(
         &self,
         builder: &mut Builder,
@@ -499,28 +498,24 @@ impl<W: Write> Printer<W> {
                 continue;
             }
 
-            let mut code = 0;
-            let mut comments = 0;
-            let mut blanks = 0;
-            for stats in reports.iter().map(|r| r.stats.summarise()) {
-                code += stats.code;
-                comments += stats.comments;
-                blanks += stats.blanks;
-            }
-
+            let mut lines = 0;
             let mut cat = CategoryBreakdown::default();
-            if is_doc_language(*child_type) {
-                cat.docs += code + comments;
-            } else {
-                cat.code += code;
-                cat.docs += comments;
+            for report in reports {
+                let summary = report.stats.summarise();
+                lines += summary.lines();
+                cat.merge(&categorize_report(
+                    &report.name,
+                    *child_type,
+                    summary.code,
+                    summary.comments,
+                ));
             }
             total_cat.merge(&cat);
 
             builder.push_record([
                 format!(" ├─ {child_type}"),
                 self.fmt(reports.len()),
-                self.fmt(code + comments + blanks),
+                self.fmt(lines),
                 self.fmt(cat.code),
                 self.fmt(cat.tests),
                 self.fmt(cat.docs),
@@ -549,7 +544,7 @@ impl<W: Write> Printer<W> {
         nodes
     }
 
-    // [spec:tokei:req:cli.summary-table]
+    // [spec:tokei:req:cli.summary-table+1]
     fn compare_nodes(&self, left: &RenderNode, right: &RenderNode) -> Ordering {
         let kind_cmp = match (left.kind, right.kind) {
             (NodeKind::Directory, NodeKind::File) => Ordering::Less,
@@ -591,51 +586,61 @@ impl<W: Write> Printer<W> {
     }
 }
 
+const LANG_BADGE_COLORS: &[(&str, (u8, u8, u8), (u8, u8, u8))] = &[
+    ("Rust", (0xDE, 0xA5, 0x84), (0, 0, 0)),
+    ("Python", (0x35, 0x72, 0xA5), (255, 255, 255)),
+    ("JavaScript", (0xF1, 0xE0, 0x5A), (0, 0, 0)),
+    ("TypeScript", (0x31, 0x78, 0xC6), (255, 255, 255)),
+    ("TSX", (0x31, 0x78, 0xC6), (255, 255, 255)),
+    ("HTML", (0xE3, 0x4C, 0x26), (255, 255, 255)),
+    ("CSS", (0x56, 0x3D, 0x7C), (255, 255, 255)),
+    ("Markdown", (0x08, 0x3F, 0xA1), (255, 255, 255)),
+    ("JSON", (0x29, 0x29, 0x29), (255, 255, 255)),
+    ("JSON5", (0x29, 0x29, 0x29), (255, 255, 255)),
+    ("TOML", (0x9C, 0x42, 0x21), (255, 255, 255)),
+    ("YAML", (0xCB, 0x17, 0x1E), (255, 255, 255)),
+    ("Shell", (0x89, 0xE0, 0x51), (0, 0, 0)),
+    ("Bash", (0x89, 0xE0, 0x51), (0, 0, 0)),
+    ("Zsh", (0x89, 0xE0, 0x51), (0, 0, 0)),
+    ("Fish", (0x89, 0xE0, 0x51), (0, 0, 0)),
+    ("Ruby", (0x70, 0x15, 0x16), (255, 255, 255)),
+    ("Go", (0x00, 0xAD, 0xD8), (0, 0, 0)),
+    ("Java", (0xB0, 0x72, 0x19), (255, 255, 255)),
+    ("Kotlin", (0xA9, 0x7B, 0xFF), (0, 0, 0)),
+    ("Swift", (0xF0, 0x52, 0x38), (255, 255, 255)),
+    ("C", (0x55, 0x55, 0x55), (255, 255, 255)),
+    ("C++", (0xF3, 0x4B, 0x7D), (255, 255, 255)),
+    ("C#", (0x17, 0x8E, 0x00), (255, 255, 255)),
+    ("Dart", (0x00, 0xB4, 0xAB), (255, 255, 255)),
+    ("Lua", (0x00, 0x00, 0x80), (255, 255, 255)),
+    ("PHP", (0x47, 0x78, 0x93), (255, 255, 255)),
+    ("Perl", (0x02, 0x98, 0xC3), (255, 255, 255)),
+    ("R", (0x19, 0x8C, 0xE7), (255, 255, 255)),
+    ("Scala", (0xC2, 0x2D, 0x40), (255, 255, 255)),
+    ("Haskell", (0x5E, 0x51, 0x86), (255, 255, 255)),
+    ("Elixir", (0x6E, 0x40, 0x93), (255, 255, 255)),
+    ("Erlang", (0xB8, 0x36, 0x98), (255, 255, 255)),
+    ("Zig", (0xEC, 0x91, 0x5C), (0, 0, 0)),
+    ("Nix", (0x7E, 0xB8, 0xDA), (0, 0, 0)),
+    ("SQL", (0xE3, 0x8C, 0x00), (0, 0, 0)),
+    ("Dockerfile", (0x38, 0x4D, 0x54), (255, 255, 255)),
+    ("Makefile", (0x42, 0x7B, 0x19), (255, 255, 255)),
+    ("CMake", (0x42, 0x7B, 0x19), (255, 255, 255)),
+];
+
 /// Returns a GitHub-style colored badge for a language type.
 // [spec:tokei:def:cli.formatting]
 fn lang_badge(lang: LanguageType) -> String {
     let name = lang.name();
-    // GitHub linguist colors (bg_r, bg_g, bg_b, fg_r, fg_g, fg_b).
-    let (br, bg, bb, fr, fg, fb) = match name {
-        "Rust" => (0xDE, 0xA5, 0x84, 0, 0, 0),
-        "Python" => (0x35, 0x72, 0xA5, 255, 255, 255),
-        "JavaScript" => (0xF1, 0xE0, 0x5A, 0, 0, 0),
-        "TypeScript" | "TSX" => (0x31, 0x78, 0xC6, 255, 255, 255),
-        "HTML" => (0xE3, 0x4C, 0x26, 255, 255, 255),
-        "CSS" => (0x56, 0x3D, 0x7C, 255, 255, 255),
-        "Markdown" => (0x08, 0x3F, 0xA1, 255, 255, 255),
-        "JSON" | "JSON5" => (0x29, 0x29, 0x29, 255, 255, 255),
-        "TOML" => (0x9C, 0x42, 0x21, 255, 255, 255),
-        "YAML" => (0xCB, 0x17, 0x1E, 255, 255, 255),
-        "Shell" | "Bash" | "Zsh" | "Fish" => (0x89, 0xE0, 0x51, 0, 0, 0),
-        "Ruby" => (0x70, 0x15, 0x16, 255, 255, 255),
-        "Go" => (0x00, 0xAD, 0xD8, 0, 0, 0),
-        "Java" => (0xB0, 0x72, 0x19, 255, 255, 255),
-        "Kotlin" => (0xA9, 0x7B, 0xFF, 0, 0, 0),
-        "Swift" => (0xF0, 0x52, 0x38, 255, 255, 255),
-        "C" => (0x55, 0x55, 0x55, 255, 255, 255),
-        "C++" => (0xF3, 0x4B, 0x7D, 255, 255, 255),
-        "C#" => (0x17, 0x8E, 0x00, 255, 255, 255),
-        "Dart" => (0x00, 0xB4, 0xAB, 255, 255, 255),
-        "Lua" => (0x00, 0x00, 0x80, 255, 255, 255),
-        "PHP" => (0x47, 0x78, 0x93, 255, 255, 255),
-        "Perl" => (0x02, 0x98, 0xC3, 255, 255, 255),
-        "R" => (0x19, 0x8C, 0xE7, 255, 255, 255),
-        "Scala" => (0xC2, 0x2D, 0x40, 255, 255, 255),
-        "Haskell" => (0x5E, 0x51, 0x86, 255, 255, 255),
-        "Elixir" => (0x6E, 0x40, 0x93, 255, 255, 255),
-        "Erlang" => (0xB8, 0x36, 0x98, 255, 255, 255),
-        "Zig" => (0xEC, 0x91, 0x5C, 0, 0, 0),
-        "Nix" => (0x7E, 0xB8, 0xDA, 0, 0, 0),
-        "SQL" => (0xE3, 0x8C, 0x00, 0, 0, 0),
-        "Dockerfile" => (0x38, 0x4D, 0x54, 255, 255, 255),
-        "Makefile" | "CMake" => (0x42, 0x7B, 0x19, 255, 255, 255),
-        _ => (0x58, 0x58, 0x58, 255, 255, 255),
-    };
+    let ((br, bg, bb), (fr, fg, fb)) = LANG_BADGE_COLORS
+        .iter()
+        .find(|(entry, _, _)| *entry == name)
+        .map(|(_, bg, fg)| (*bg, *fg))
+        .unwrap_or(((0x58, 0x58, 0x58), (255, 255, 255)));
     format!("{}", name.truecolor(fr, fg, fb).on_truecolor(br, bg, bb))
 }
 
-// [spec:tokei:req:cli.summary-table]
+// [spec:tokei:req:cli.summary-table+1]
 fn header_row(label: &str) -> [String; 6] {
     [
         format!("{}", label.bold().blue()),
@@ -677,12 +682,6 @@ impl LanguageStats {
 }
 
 #[derive(Clone, Debug, Default)]
-struct EmbeddedStats {
-    code: usize,
-    comments: usize,
-}
-
-#[derive(Clone, Debug, Default)]
 struct ComplexityTotals {
     functions: usize,
     total_cyclomatic: u64,
@@ -706,25 +705,6 @@ impl ComplexityTotals {
 }
 
 #[derive(Clone, Debug, Default)]
-struct DuplicationTotals {
-    exact_group_ids: BTreeSet<usize>,
-    near_group_ids: BTreeSet<usize>,
-    exact_lines: usize,
-    near_lines: usize,
-}
-
-impl DuplicationTotals {
-    fn merge(&mut self, other: &Self) {
-        self.exact_group_ids
-            .extend(other.exact_group_ids.iter().copied());
-        self.near_group_ids
-            .extend(other.near_group_ids.iter().copied());
-        self.exact_lines += other.exact_lines;
-        self.near_lines += other.near_lines;
-    }
-}
-
-#[derive(Clone, Debug, Default)]
 struct TreeMetrics {
     files: usize,
     lines: usize,
@@ -732,10 +712,8 @@ struct TreeMetrics {
     comments: usize,
     blanks: usize,
     languages: BTreeMap<LanguageType, LanguageStats>,
-    embedded: BTreeMap<LanguageType, EmbeddedStats>,
     categories: CategoryBreakdown,
     complexity: ComplexityTotals,
-    duplication: DuplicationTotals,
 }
 
 impl TreeMetrics {
@@ -750,15 +728,8 @@ impl TreeMetrics {
             self.languages.entry(*language).or_default().merge(stats);
         }
 
-        for (language, stats) in &other.embedded {
-            let entry = self.embedded.entry(*language).or_default();
-            entry.code += stats.code;
-            entry.comments += stats.comments;
-        }
-
         self.categories.merge(&other.categories);
         self.complexity.merge(&other.complexity);
-        self.duplication.merge(&other.duplication);
     }
 }
 
@@ -791,13 +762,8 @@ struct RootSpec {
 // Tree building
 // ---------------------------------------------------------------------------
 
-// [spec:tokei:req:cli.tree-view]
-fn build_render_roots(
-    inputs: &[&str],
-    languages: &Languages,
-    duplication: Option<&DuplicationReport>,
-    cwd: &Path,
-) -> Vec<RenderNode> {
+// [spec:tokei:req:cli.tree-view+1]
+fn build_render_roots(inputs: &[&str], languages: &Languages, cwd: &Path) -> Vec<RenderNode> {
     let mut roots = Vec::new();
     let mut specs = Vec::new();
 
@@ -818,21 +784,13 @@ fn build_render_roots(
         specs.push(RootSpec { normalized, kind });
     }
 
-    let duplication_by_file = duplication
-        .map(|report| build_duplication_index(report, cwd))
-        .unwrap_or_default();
-
     for (language_type, language) in languages {
         for report in &language.reports {
             let report_path = normalize_path(cwd, &report.name);
             let Some(root_index) = match_root(&report_path, &specs) else {
                 continue;
             };
-            let metrics = report_metrics(
-                *language_type,
-                report,
-                duplication_by_file.get(&report_path),
-            );
+            let metrics = report_metrics(*language_type, report);
             insert_report(
                 &mut roots[root_index],
                 &specs[root_index],
@@ -845,36 +803,7 @@ fn build_render_roots(
     roots
 }
 
-fn build_duplication_index(
-    report: &DuplicationReport,
-    cwd: &Path,
-) -> BTreeMap<PathBuf, DuplicationTotals> {
-    let mut index = BTreeMap::new();
-
-    for (group_index, group) in report.groups.iter().enumerate() {
-        for member in &group.members {
-            let entry = index
-                .entry(normalize_path(cwd, &member.path))
-                .or_insert_with(DuplicationTotals::default);
-            let lines = member.end_line.saturating_sub(member.start_line) + 1;
-
-            match group.kind {
-                DuplicateKind::Exact => {
-                    entry.exact_group_ids.insert(group_index);
-                    entry.exact_lines += lines;
-                }
-                DuplicateKind::Near => {
-                    entry.near_group_ids.insert(group_index);
-                    entry.near_lines += lines;
-                }
-            }
-        }
-    }
-
-    index
-}
-
-// [spec:tokei:req:cli.tree-view]
+// [spec:tokei:req:cli.tree-view+1]
 fn match_root(report_path: &Path, specs: &[RootSpec]) -> Option<usize> {
     specs
         .iter()
@@ -890,7 +819,7 @@ fn match_root(report_path: &Path, specs: &[RootSpec]) -> Option<usize> {
         .map(|(index, _)| index)
 }
 
-// [spec:tokei:req:cli.tree-view]
+// [spec:tokei:req:cli.tree-view+1]
 fn insert_report(root: &mut RenderNode, spec: &RootSpec, report_path: &Path, metrics: TreeMetrics) {
     root.metrics.merge(&metrics);
 
@@ -924,12 +853,8 @@ fn insert_report(root: &mut RenderNode, spec: &RootSpec, report_path: &Path, met
     }
 }
 
-// [spec:tokei:req:cli.tree-view]
-fn report_metrics(
-    language: LanguageType,
-    report: &Report,
-    duplication: Option<&DuplicationTotals>,
-) -> TreeMetrics {
+// [spec:tokei:req:cli.tree-view+1]
+fn report_metrics(language: LanguageType, report: &Report) -> TreeMetrics {
     let summary = report.stats.summarise();
     let mut metrics = TreeMetrics {
         files: 1,
@@ -950,17 +875,6 @@ fn report_metrics(
         },
     );
 
-    for (embedded_language, stats) in &report.stats.blobs {
-        let summary = stats.summarise();
-        metrics.embedded.insert(
-            *embedded_language,
-            EmbeddedStats {
-                code: summary.code,
-                comments: summary.comments,
-            },
-        );
-    }
-
     metrics.categories.merge(&categorize_report(
         &report.name,
         language,
@@ -979,14 +893,10 @@ fn report_metrics(
         }
     }
 
-    if let Some(duplication) = duplication {
-        metrics.duplication.merge(duplication);
-    }
-
     metrics
 }
 
-// [spec:tokei:req:cli.tree-view]
+// [spec:tokei:req:cli.tree-view+1]
 fn normalize_path(cwd: &Path, path: &Path) -> PathBuf {
     let joined = if path.is_absolute() {
         path.to_path_buf()

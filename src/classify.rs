@@ -5,7 +5,10 @@ use std::{
     path::{Component, Path},
 };
 
-use crate::LanguageType;
+use crate::{
+    syntax_tree::{parse_tree, rust_item_has_attr, rust_item_start_row, walk},
+    LanguageType,
+};
 
 /// Coarse classification of a file into one of three content buckets.
 // [spec:tokei:def:output.categories]
@@ -63,7 +66,7 @@ pub fn classify(path: &Path, lang: LanguageType) -> FileCategory {
 ///
 /// For Rust files classified as Code, inline `#[cfg(test)]` modules are
 /// detected and their lines attributed to the tests bucket.
-// [spec:tokei:sem:output.inline-test-ratio]
+// [spec:tokei:sem:output.inline-test-ratio+1]
 pub fn categorize_report(
     path: &Path,
     lang: LanguageType,
@@ -117,7 +120,7 @@ pub fn is_doc_language(lang: LanguageType) -> bool {
 
 /// For Rust files classified as Code, estimate what fraction of the file is
 /// inline test code (`#[cfg(test)]` modules). Returns a value in `0.0..=1.0`.
-// [spec:tokei:sem:output.inline-test-ratio]
+// [spec:tokei:sem:output.inline-test-ratio+1]
 fn inline_test_ratio(path: &Path, lang: LanguageType, category: FileCategory) -> f64 {
     if category != FileCategory::Code || lang != LanguageType::Rust {
         return 0.0;
@@ -133,15 +136,33 @@ fn inline_test_ratio(path: &Path, lang: LanguageType, category: FileCategory) ->
         return 0.0;
     }
 
-    let test_start = content.lines().position(|line| {
-        let trimmed = line.trim();
-        trimmed == "#[cfg(test)]" || trimmed.starts_with("#[cfg(test)]")
+    let bytes = content.as_bytes();
+    let Some(tree) = parse_tree(LanguageType::Rust, bytes) else {
+        return 0.0;
+    };
+
+    let mut test_lines = vec![false; total_lines];
+    walk(tree.root_node(), &mut |node| {
+        let is_test_item = match node.kind() {
+            "mod_item" => rust_item_has_attr(node, bytes, &["cfg(test)"]),
+            "function_item" => rust_item_has_attr(
+                node,
+                bytes,
+                &["test", "tokio::test", "async_std::test", "rstest"],
+            ),
+            _ => false,
+        };
+        if is_test_item {
+            let start = rust_item_start_row(node).min(total_lines - 1);
+            let end = node.end_position().row.min(total_lines - 1);
+            for slot in &mut test_lines[start..=end] {
+                *slot = true;
+            }
+        }
     });
 
-    match test_start {
-        Some(line_idx) => (total_lines - line_idx) as f64 / total_lines as f64,
-        None => 0.0,
-    }
+    let marked = test_lines.into_iter().filter(|&flag| flag).count();
+    marked as f64 / total_lines as f64
 }
 
 // [spec:tokei:req:output.classify-precedence]

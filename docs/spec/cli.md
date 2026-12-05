@@ -20,13 +20,13 @@ This specification covers the `tokei` binary's argument parsing, configuration p
 
 ## Serialization Formats and Input Merging
 
-> [spec:tokei:req:cli.serialization]
+> [spec:tokei:req:cli.serialization+1]
 > `Format` and `add_input` MUST provide structured serialization output and previous-run input deserialization as follows:
 >
 > - `Format` MUST always support `json` (`Format::Json`), and MUST conditionally support hex-encoded `cbor` (feature `"cbor"`) and `yaml` (feature `"yaml"`). `Format::from_str` MUST return an informative Cargo feature error when a known format is not compiled in, and an unsupported-format error for unrecognized names.
 > - `Format::print` MUST construct a `MachineOutput` via `MachineOutput::from_languages` and serialize it according to the chosen `Format` variant.
-> - `Format::parse` MUST return `None` for empty input, attempt JSON deserialization into `MachineOutput` first, and then try each compiled format in macro order (`cbor`, `json`, `yaml`), returning the extracted `LanguageMap` on the first match.
-> - `add_input` MUST attempt to open its argument as a file path; if opening fails, it MUST read from standard input when the argument is `"stdin"`, or parse the argument string directly otherwise. On a successful parse, it MUST merge the `LanguageMap` into `Languages` via `+=`; on failure, the CLI MUST print parse diagnostics (including any uncompiled format names) to stderr and exit with status 1.
+> - `Format::parse` MUST return `None` for empty input, attempt JSON deserialization into `MachineOutput` first, and then try each compiled optional format in macro order (`cbor`, `yaml`), returning the extracted `LanguageMap` on the first match.
+> - `add_input` MUST attempt to open its argument as a file path (returning `false` if the opened file cannot be read as UTF-8); if opening fails, it MUST read from standard input when the argument is `"stdin"`, or parse the argument string directly otherwise. On a successful parse, it MUST merge the `LanguageMap` into `Languages` via `+=`; on failure, the CLI MUST print parse diagnostics (including any uncompiled format names) to stderr and exit with status 1.
 
 ## Streaming Output Mode
 
@@ -39,22 +39,22 @@ This specification covers the `tokei` binary's argument parsing, configuration p
 
 ## Terminal Depth Resolution and Hierarchical Tree View
 
-> [spec:tokei:req:cli.tree-view]
+> [spec:tokei:req:cli.tree-view+1]
 > `TerminalDepth`, `build_render_roots`, and `Printer::print_tree` MUST resolve display depth and render the hierarchical path tree as follows:
 >
 > - `TerminalDepth::from_str` MUST parse `"auto"` (`Auto`, default), `"file"` (`File`), or a non-negative integer (`Levels(n)`) case-insensitively. Effective CLI depth MUST resolve in precedence order: `--files` (`File`), `--depth`, deprecated `--fidelity-depth` (converted via `From<FidelityDepth>`), then `Auto`.
 > - `TerminalDepth::resolve(files)` MUST map `Auto` to `Levels(3)` when `files <= 50`, `Levels(2)` when `51 <= files <= 500`, and `Levels(1)` when `files > 500`, while preserving explicit `Levels(n)` and `File`.
-> - `build_render_roots` MUST normalize input and report paths against the current working directory (removing `.` and popping `..`), assign each report to the most specific matching input root (exact equality for file roots; longest normalized component-count prefix for directory roots), and roll up `TreeMetrics` (files, lines, code, comments, blanks, per-language stats, embedded language stats, `CategoryBreakdown`, complexity totals, and duplication totals) into every ancestor directory and root.
-> - `Printer::print_tree` MUST emit any inaccuracy warning (`Note: results can be inaccurate for languages marked with '(!)'`) and duplication warnings before the table, render each tree level indented by two spaces, halt recursion upon reaching `Levels(0)`, render directory metrics in bold and file `Files` cells empty, emit an indented dimmed complexity line (`<fns> fns · avg cc <avg> · max cc <max>`) beneath non-compact directories with `functions > 0`, and conclude with a `Total` row aggregating all roots.
+> - `build_render_roots` MUST normalize input and report paths against the current working directory (removing `.` and popping `..`), assign each report to the most specific matching input root (exact equality for file roots; longest normalized component-count prefix for directory roots), and roll up `TreeMetrics` (files, lines, code, comments, blanks, per-language stats, `CategoryBreakdown`, and complexity totals) into every ancestor directory and root.
+> - Before rendering the table, `main` MUST invoke `Printer::print_inaccuracy_warning` (`Note: results can be inaccurate for languages marked with '(!)'`) whenever any language is marked `inaccurate`, and `Printer::print_tree` MUST emit any duplication warnings before the table, render each tree level indented by two spaces, halt recursion upon reaching `Levels(0)`, render directory metrics in bold and file `Files` cells empty, emit an indented dimmed complexity line (`<fns> fns · avg cc <avg> · max cc <max>`) beneath non-compact directories with `functions > 0`, and conclude with a `Total` row aggregating all roots.
 
 ## Language Summary Table and Sibling Sorting
 
-> [spec:tokei:req:cli.summary-table]
+> [spec:tokei:req:cli.summary-table+1]
 > The terminal table rendered by `Printer` MUST present language summaries and ordered tree siblings according to the following rules:
 >
 > - Both the language summary section and the tree section MUST use six columns (`Language` / path, `Files`, `Lines`, `Code`, `Tests`, `Docs`) with right-aligned numeric columns (columns 1 through 5) and heavy `━` horizontal rules framing the table, headers, section boundary, and `Total` row.
-> - `Printer::push_language_rows` MUST omit empty languages, partition non-empty languages so simple languages (those without embedded `children`, or all languages when `--compact` is enabled) appear before languages with embedded `children`, append `(!)` to languages marked `inaccurate`, and populate `Code`, `Tests`, and `Docs` by aggregating `categorize_report` across `language.reports`.
-> - For non-compact languages with non-empty `children`, `Printer::push_language_children` MUST emit `├─ <child_type>` sub-rows (attributing embedded doc-language code and comments to `Docs`, and non-doc embedded code and comments to `Code` and `Docs` respectively) followed by a `(Total)` rollup row.
+> - `Printer::push_language_rows` MUST omit empty languages, partition non-empty languages so simple languages (those without embedded `children`, or all languages when `--compact` is enabled) appear before languages with embedded `children`, append `(!)` to languages marked `inaccurate`, and populate `Lines`, `Code`, `Tests`, and `Docs` from the language's own report stats (`language.lines()`, `report.stats.code`, `report.stats.comments`) when child sub-rows are displayed and from summarised stats (`language.summarise().lines()`, `report.stats.summarise()`) otherwise.
+> - For non-compact languages with non-empty `children`, `Printer::push_language_children` MUST emit `├─ <child_type>` sub-rows categorized via `categorize_report` for each child report, followed by a `(Total)` rollup row summing the parent row and its child sub-rows without double-counting.
 > - `Printer::compare_nodes` MUST always sort `Directory` siblings ahead of `File` siblings, then compare by the active `Sort` metric (`Files`, `Lines`, `Code`, `Comments`, or `Blanks`) in descending order (or ascending order when `--rsort` / `sort_reverse` is set), and break remaining ties lexicographically by node label.
 
 ## Number Formatting and Language Badges

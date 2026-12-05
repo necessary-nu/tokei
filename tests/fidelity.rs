@@ -146,7 +146,7 @@ fn python_ast_markers_split_prod_and_test_scope() {
 
 #[test]
 // [spec:tokei:def:cli/test]
-// [spec:tokei:req:cli.tree-view/test]
+// [spec:tokei:req:cli.tree-view+1/test]
 fn cli_text_output_uses_tree_layout_for_fidelity() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let bin = env!("CARGO_BIN_EXE_tokei");
@@ -169,7 +169,7 @@ fn cli_text_output_uses_tree_layout_for_fidelity() {
 }
 
 #[test]
-// [spec:tokei:req:cli.tree-view/test]
+// [spec:tokei:req:cli.tree-view+1/test]
 fn cli_text_output_honors_terminal_depth() {
     let tempdir = nested_project();
     let bin = env!("CARGO_BIN_EXE_tokei");
