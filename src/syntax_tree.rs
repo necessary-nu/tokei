@@ -184,4 +184,11 @@ mod tests {
             assert!(!tree.root_node().has_error());
         }
     }
+
+    #[test]
+    // [spec:tokei:req:syntax-tree.catalog-dispatch/test]
+    fn parse_tree_returns_none_for_unsupported() {
+        assert!(parse_tree(LanguageType::C, b"int main() { return 0; }").is_none());
+        assert!(parse_tree(LanguageType::Json, b"{\"ok\": true}").is_none());
+    }
 }

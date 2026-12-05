@@ -239,6 +239,22 @@ children (
                 title "Harden fidelity, entities, rust-checks, and syntax-tree edge tests"
                 kind @test
                 deps (analysis.scope-dedup-fixes)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T14:06:11.279468Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:07:13.845415Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }

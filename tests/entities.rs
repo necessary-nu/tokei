@@ -146,3 +146,114 @@ fn machine_output_includes_entities_when_requested() {
         Some(3)
     );
 }
+
+#[test]
+// [spec:tokei:def:entities/test]
+// [spec:tokei:req:entities.rust+1/test]
+// [spec:tokei:req:entities.js-ts/test]
+// [spec:tokei:req:entities.python/test]
+fn entities_detailed_counts_all_languages() {
+    let tempdir = TempDir::new().expect("create tempdir");
+    write_files(
+        tempdir.path(),
+        &[
+            (
+                "src/items.rs",
+                r#"
+pub union Raw { a: u8 }
+pub trait Run {}
+pub type Alias = u8;
+pub const LIMIT: usize = 1;
+pub static COUNT: usize = 0;
+impl Run for Alias {}
+#[bench]
+fn bench_it() {}
+#[tokio::test]
+async fn async_it() {}
+"#,
+            ),
+            (
+                "web/app.tsx",
+                r#"
+enum Mode { A }
+type Id = string;
+abstract class Base {
+    run() { return 1; }
+}
+function* gen() { yield 1; }
+suite("grp", () => {
+    it("one", () => {});
+    test.only("two", () => {});
+});
+"#,
+            ),
+            (
+                "py/checks.py",
+                r#"
+class TestOnlyName:
+    pass
+class CustomSuite(TestCase):
+    pass
+"#,
+            ),
+        ],
+    );
+
+    let mut languages = Languages::new();
+    languages.get_statistics_with_analysis(
+        &[tempdir.path()],
+        &[],
+        &Config::default(),
+        AnalysisOptions {
+            fidelity: None,
+            complexity: false,
+            entities: true,
+        },
+    );
+
+    let rs = languages[&LanguageType::Rust].reports[0]
+        .entities
+        .as_ref()
+        .expect("rust entities");
+    assert_eq!(rs.detailed.get("unions"), Some(&1));
+    assert_eq!(rs.detailed.get("traits"), Some(&1));
+    assert_eq!(rs.detailed.get("type_aliases"), Some(&1));
+    assert_eq!(rs.detailed.get("impls"), Some(&1));
+    assert_eq!(rs.detailed.get("consts"), Some(&1));
+    assert_eq!(rs.detailed.get("statics"), Some(&1));
+    assert_eq!(rs.normalized.types, 3);
+    assert_eq!(rs.normalized.tests, 2);
+
+    let tsx = languages[&LanguageType::Tsx].reports[0]
+        .entities
+        .as_ref()
+        .expect("tsx entities");
+    assert_eq!(tsx.detailed.get("methods"), Some(&1));
+    assert_eq!(tsx.detailed.get("functions"), Some(&1));
+    assert_eq!(tsx.detailed.get("classes"), Some(&1));
+    assert_eq!(tsx.detailed.get("enums"), Some(&1));
+    assert_eq!(tsx.detailed.get("type_aliases"), Some(&1));
+    assert_eq!(tsx.detailed.get("test_suites"), Some(&1));
+    assert_eq!(tsx.normalized.functions, 2);
+    assert_eq!(tsx.normalized.types, 3);
+    assert_eq!(tsx.normalized.tests, 2);
+
+    let py = languages[&LanguageType::Python].reports[0]
+        .entities
+        .as_ref()
+        .expect("py entities");
+    assert_eq!(py.detailed.get("test_classes"), Some(&2));
+}
+
+#[test]
+// [spec:tokei:sem:entities.aggregation/test]
+fn entities_empty_and_unsupported_return_none() {
+    assert!(tokei::analyze_entities(LanguageType::Styx, Path::new("a.styx"), b"k v\n").is_none());
+    assert!(tokei::analyze_entities(LanguageType::C, Path::new("a.c"), b"int f(){}").is_none());
+    assert!(
+        tokei::analyze_entities(LanguageType::Rust, Path::new("a.rs"), b"// only comment\n")
+            .is_none()
+    );
+    let empty_lang = tokei::Language::new();
+    assert!(tokei::aggregate_language_entities(&empty_lang).is_none());
+}
