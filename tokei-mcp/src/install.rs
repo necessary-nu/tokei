@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::process::{Command, Stdio};
 
 const BINARY_NAME: &str = env!("CARGO_PKG_NAME");
@@ -16,7 +16,7 @@ const CLAUDE_MCP_ARGS: &[&str] = &[
     BINARY_NAME,
 ];
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum AiClient {
     Claude,
     Codex,
@@ -46,8 +46,8 @@ impl AiClient {
 }
 
 // [spec:tokei:req:mcp-install]
-fn selected_clients(codex: bool, claude: bool) -> Vec<AiClient> {
-    if codex || claude {
+fn selected_clients(claude: bool, codex: bool) -> Vec<AiClient> {
+    if claude || codex {
         let mut clients = Vec::new();
         if claude {
             clients.push(AiClient::Claude);
@@ -76,12 +76,20 @@ fn command_in_path(program: &str) -> bool {
 }
 
 // [spec:tokei:req:mcp-install.claude]
-fn confirm(client_name: &str, command_text: &str) -> std::io::Result<bool> {
-    print!("Detected {client_name} => run `{command_text}` [y/N] ? ");
-    std::io::stdout().flush()?;
+fn confirm_with(
+    client_name: &str,
+    command_text: &str,
+    reader: &mut impl BufRead,
+    writer: &mut impl Write,
+) -> std::io::Result<bool> {
+    write!(
+        writer,
+        "Detected {client_name} => run `{command_text}` [y/N] ? "
+    )?;
+    writer.flush()?;
 
     let mut input = String::new();
-    std::io::stdin().read_line(&mut input)?;
+    reader.read_line(&mut input)?;
     let answer = input.trim().to_ascii_lowercase();
     Ok(matches!(answer.as_str(), "y" | "yes"))
 }
@@ -116,9 +124,12 @@ fn run_register(program: &str, args: &[&str]) -> std::io::Result<bool> {
 
 // [spec:tokei:req:mcp-install]
 pub fn run(claude: bool, codex: bool) -> Result<(), std::io::Error> {
-    let clients = selected_clients(codex, claude);
+    let clients = selected_clients(claude, codex);
     let mut attempted = 0usize;
     let mut succeeded = 0usize;
+    let stdin = std::io::stdin();
+    let mut reader = stdin.lock();
+    let mut stdout = std::io::stdout();
 
     for client in &clients {
         let (program, args) = client.register_args();
@@ -130,7 +141,7 @@ pub fn run(claude: bool, codex: bool) -> Result<(), std::io::Error> {
 
         attempted += 1;
         let command_text = client.command_display();
-        if !confirm(client.name(), &command_text)? {
+        if !confirm_with(client.name(), &command_text, &mut reader, &mut stdout)? {
             println!("  skip {}: declined", client.name());
             continue;
         }

@@ -128,10 +128,10 @@ fn handshake_and_tools_list_include_tokei_tools() {
     assert!(names.contains(&"tokei_porting"));
 }
 
-// [spec:tokei:def:mcp.state/test]
+// [spec:tokei:def:mcp.state+1/test]
 // [spec:tokei:req:mcp.analyze.execution/test]
-// [spec:tokei:req:mcp.analyze.output/test]
-// [spec:tokei:req:mcp.summary/test]
+// [spec:tokei:req:mcp.analyze.output+1/test]
+// [spec:tokei:req:mcp.summary+1/test]
 #[test]
 fn analyze_returns_cached_analysis_and_summary_rollups() {
     let tempdir = fixture_project();
@@ -255,7 +255,7 @@ fn analyze_returns_cached_analysis_and_summary_rollups() {
 }
 
 // [spec:tokei:req:mcp.error/test]
-// [spec:tokei:req:mcp.summary/test]
+// [spec:tokei:req:mcp.summary+1/test]
 #[test]
 fn summary_rejects_unknown_analysis_id() {
     let mut client = McpClient::spawn();
@@ -295,8 +295,8 @@ fn analyze_rejects_missing_requested_path() {
     );
 }
 
-// [spec:tokei:req:mcp.analyze.output/test]
-// [spec:tokei:req:mcp.summary/test]
+// [spec:tokei:req:mcp.analyze.output+1/test]
+// [spec:tokei:req:mcp.summary+1/test]
 #[test]
 fn summary_includes_fidelity_summary_and_missing_sections() {
     let tempdir = fixture_project();
@@ -393,7 +393,7 @@ fn quick_returns_summary_without_intermediate_analysis_id() {
     );
 }
 
-// [spec:tokei:req:mcp.analyze.validation/test]
+// [spec:tokei:req:mcp.analyze.validation+1/test]
 #[test]
 fn analyze_rejects_missing_cwd() {
     let mut client = McpClient::spawn();
@@ -411,9 +411,9 @@ fn analyze_rejects_missing_cwd() {
     );
 }
 
-// [spec:tokei:req:mcp.analyze.output/test]
-// [spec:tokei:def:mcp.discovery/test]
-// [spec:tokei:sem:mcp.refactor/test]
+// [spec:tokei:req:mcp.analyze.output+1/test]
+// [spec:tokei:def:mcp.discovery+1/test]
+// [spec:tokei:sem:mcp.refactor+1/test]
 // [spec:tokei:def:mcp.porting/test]
 #[test]
 fn scenario_tools_return_compact_agent_views() {
@@ -523,8 +523,8 @@ fn scenario_tools_return_compact_agent_views() {
     );
 }
 
-// [spec:tokei:req:mcp.analyze.validation/test]
-// [spec:tokei:req:mcp.analyze.output/test]
+// [spec:tokei:req:mcp.analyze.validation+1/test]
+// [spec:tokei:req:mcp.analyze.output+1/test]
 #[test]
 fn analyze_compact_sections_and_full_mode_validation_work() {
     let tempdir = fixture_project();

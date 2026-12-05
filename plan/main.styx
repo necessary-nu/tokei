@@ -411,6 +411,22 @@ children (
                 title "Split tokei-mcp tools.rs, fix MCP bugs, and add install.rs seams"
                 kind @fix
                 deps (output.cli-table-and-io-fixes mcp.server mcp.install)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T14:18:20.562393Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:21:42.189315Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

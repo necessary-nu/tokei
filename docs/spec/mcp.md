@@ -11,8 +11,8 @@ This specification defines the `tokei-mcp` Model Context Protocol (MCP) server, 
 
 ### Session Analysis Cache and State Model
 
-> [spec:tokei:def:mcp.state]
-> `AppState` is an in-memory session store shared across tool calls behind an async mutex (`Arc<Mutex<AppState>>`). It maps monotonically assigned string identifiers of the form `analysis-<N>` (starting at `analysis-1` and incrementing by `1` on each insertion) to `AnalysisRecord` values. Each `AnalysisRecord` stores the serialized `MachineOutput`, the repository root `cwd`, the resolved target `resolved_paths`, `AnalysisErrors` (containing `warnings`), and `AnalysisSections` tracking `SectionStatus { requested, present }` for each optional section (`fidelity`, `complexity`, `entities`, and `duplication`). View tools resolve a cached record by `analysisId` through `AppState::analysis` and `lookup_analysis`.
+> [spec:tokei:def:mcp.state+1]
+> `AppState` is a bounded in-memory session store (holding up to 64 records, evicting the oldest entry in FIFO order once full) shared across tool calls behind an async mutex (`Arc<Mutex<AppState>>`). It maps monotonically assigned string identifiers of the form `analysis-<N>` (starting at `analysis-1` and incrementing by `1` on each insertion) to `AnalysisRecord` values. Each `AnalysisRecord` stores the `MachineOutput`, the repository root `cwd`, the resolved target `resolved_paths`, `AnalysisErrors` (containing `warnings`), and `AnalysisSections` tracking `SectionStatus { requested, present }` for each optional section (`fidelity`, `complexity`, `entities`, and `duplication`). View tools resolve a cached record by `analysisId` through `AppState::analysis` and `lookup_analysis`.
 
 ### Error Mapping
 
@@ -26,15 +26,17 @@ This specification defines the `tokei-mcp` Model Context Protocol (MCP) server, 
 
 ### Analysis Input Validation (`tokei_analyze`)
 
-> [spec:tokei:req:mcp.analyze.validation]
+> [spec:tokei:req:mcp.analyze.validation+1]
 > Before scanning, `tokei_analyze` MUST validate all parameters and reject invalid inputs with `AppError::invalid_params`:
 > - `cwd` MUST be present as a string and MUST be an absolute path.
+> - `paths`, `exclude`, and `types`, when provided and non-null, MUST be JSON arrays of strings; every entry in `types` MUST parse as a valid `LanguageType`.
+> - Boolean flags (`hidden`, `noIgnore`, `noIgnoreParent`, `noIgnoreDot`, `noIgnoreVcs`, `complexity`, `entities`, `duplicates`), when provided and non-null, MUST be JSON booleans.
 > - `fidelity`, when omitted or `null`, defaults to `"tests"`; when provided, it MUST be a string parsing as `"tests"` or `"semantic"`.
 > - `fidelityDepth`, when provided and non-null, MUST be either `"file"` or a non-negative integer representable as `usize`.
-> - `detail`, when provided as a string, MUST be `"compact"` (the default) or `"full"`.
-> - `sections`, when provided, MUST be a JSON array of strings restricted to `"languages"`, `"fidelity"`, `"complexity"`, `"entities"`, and `"duplication"` (deduplicated in encounter order), and MUST NOT be non-empty when `detail` is `"full"`.
-> - `duplicateThreshold` defaults to `0.8` and MUST lie within `[0.0, 1.0]`; `duplicateMinNodes` (default `10`) and `duplicateMinLines` (default `0`), when provided and non-null, MUST be non-negative `usize` integers.
-> - Every entry in `types` MUST parse as a valid `LanguageType`.
+> - `detail`, when provided and non-null, MUST be a string equal to `"compact"` (the default) or `"full"`.
+> - `sections`, when provided and non-null, MUST be a JSON array of strings restricted to `"languages"`, `"fidelity"`, `"complexity"`, `"entities"`, and `"duplication"` (deduplicated in encounter order), and MUST NOT be non-empty when `detail` is `"full"`.
+> - `duplicateThreshold` defaults to `0.8` and, when provided and non-null, MUST be a JSON number within `[0.0, 1.0]`; `duplicateMinNodes` (default `10`) and `duplicateMinLines` (default `0`), when provided and non-null, MUST be non-negative `usize` integers.
+> - `sortBy` on `tokei_summary`, when provided and non-null, MUST be a string equal to `"code"`, `"lines"`, `"comments"`, or `"blanks"`.
 
 ### Analysis Execution, Path Resolution, and Section Tracking (`tokei_analyze`)
 
@@ -43,12 +45,12 @@ This specification defines the `tokei-mcp` Model Context Protocol (MCP) server, 
 
 ### Analysis Payload Detail, Section Filtering, and Path Relativization (`tokei_analyze`)
 
-> [spec:tokei:req:mcp.analyze.output]
+> [spec:tokei:req:mcp.analyze.output+1]
 > `tokei_analyze` MUST shape the optional `"analysis"` field of its response according to `detail` and `sections`:
 > - When `detail` is `"compact"` and `sections` is empty, the `"analysis"` key MUST be omitted from the response.
-> - When `detail` is `"compact"` and `sections` is non-empty, `"analysis"` MUST include `"Total"` (if present) plus only the requested sections: `"languages"` includes every top-level key other than `"Total"`, `"Fidelity"`, `"Complexity"`, `"Entities"`, and `"Duplication"`, while `"fidelity"`, `"complexity"`, `"entities"`, and `"duplication"` include their respective capitalized keys when present.
+> - When `detail` is `"compact"` and `sections` is non-empty, `"analysis"` MUST include `"Total"` (if present) plus only the requested sections: `"languages"` includes every top-level key other than `"Total"`, `"Categories"`, `"Fidelity"`, `"Complexity"`, `"Entities"`, and `"Duplication"`, while `"fidelity"`, `"complexity"`, `"entities"`, and `"duplication"` include their respective capitalized keys when present.
 > - When `detail` is `"full"`, `"analysis"` MUST contain the full serialized `MachineOutput`.
-> Before returning `"analysis"`, `present_analysis` MUST strip the `cwd` prefix from absolute `"path"` fields, absolute `"name"` fields on report objects containing `"stats"`, `"cwd"` strings, and all `PathTree` hierarchies under `"Fidelity"` scopes and kinds.
+> Before truncating `"Fidelity"` trees to `fidelityDepth`, `tokei_analyze` MUST strip the `cwd` prefix from every `PathTree` so depth limits apply relative to `cwd`; before returning `"analysis"`, `present_analysis` MUST strip the `cwd` prefix from absolute `"path"` fields, absolute `"name"` fields on report objects containing `"stats"`, and `"cwd"` strings.
 
 ### One-Shot Quick Flow (`tokei_quick`)
 
@@ -57,18 +59,18 @@ This specification defines the `tokei-mcp` Model Context Protocol (MCP) server, 
 
 ### Summary View (`tokei_summary`)
 
-> [spec:tokei:req:mcp.summary]
-> `tokei_summary` requires a valid cached `analysisId` and accepts optional `sortBy` (`"code"` default, `"lines"`, `"comments"`, or `"blanks"`) and `limit` (default `10`). It MUST return `analysisId`, `total`, `topLanguages` (sorted by `sortBy`, tie-broken by `"language"`, truncated to `limit`), `topFiles` (sorted by `sortBy`, tie-broken by `"path"`, truncated to `limit`, with `cwd`-relativized paths), `entitySummary`, `topComplexityFunctions` (truncated to `limit`), `topDuplicateGroups` (sorted by duplicated lines, tie-broken by `"kind"`, truncated to `limit`), `fidelitySummary`, `availableSections`, `errors`, `missingSections`, and `cwd`-relativized `paths`. When fidelity output is present, `fidelitySummary` MUST expose `mode` and `scopes` keyed by `"prod"` and `"test"` with `cwd` stripped from every `PathTree`. `missingSections` MUST include `"complexity"` when `topComplexityFunctions` is empty, `"duplication"` when `topDuplicateGroups` is empty, `"fidelity"` when `fidelitySummary` is absent, and `"entities"` when `entitySummary` is absent.
+> [spec:tokei:req:mcp.summary+1]
+> `tokei_summary` requires a valid cached `analysisId` and accepts optional `sortBy` (`"code"` default, `"lines"`, `"comments"`, or `"blanks"`) and `limit` (default `10`). It MUST return `analysisId`, `total`, `topLanguages` (sorted by `sortBy`, tie-broken by `"language"`, truncated to `limit`), `topFiles` (sorted by `sortBy`, tie-broken by `"path"`, truncated to `limit`, with `cwd`-relativized paths), `entitySummary`, `topComplexityFunctions` (truncated to `limit`), `topDuplicateGroups` (sorted by duplicated lines, tie-broken by `"kind"`, truncated to `limit`), `fidelitySummary`, `availableSections`, `errors`, `missingSections`, and `cwd`-relativized `paths`. When fidelity output is present, `fidelitySummary` MUST expose `mode` and `scopes` keyed by `"prod"` and `"test"` with `cwd`-relativized and depth-truncated `PathTree` hierarchies. `missingSections` MUST include `"complexity"` when `output.complexity` is absent, `"duplication"` when `output.duplication` is absent, `"fidelity"` when `output.fidelity` is absent, and `"entities"` when `output.entities` is absent.
 
 ### Discovery View (`tokei_discovery`)
 
-> [spec:tokei:def:mcp.discovery]
-> `tokei_discovery` projects a cached `AnalysisRecord` (with default `maxDepth: 3` and `limit: 10`) into an onboarding overview comprising `analysisId`, `profile` (`files`, `languages`, `lines`, `code`, `comments`, `blanks`, and relativized `paths`), `languages` (top languages by code with per-language entity totals), `directories`, `largestFiles` (top files by code), `testLocations`, `entityTotals`, `availableSections`, and `errors`. File paths are relativized against `cwd` via `display_path` (retaining the original path if outside `cwd`). `build_directory_rollups` aggregates each file into `"."` at depth `0` and each ancestor directory prefix up to `max(maxDepth, 1)`, totaling files, line metrics, test counts, `testFiles`, per-language code counts, and merged entities, sorted by code and truncated to `limit`. `testLocations` selects files whose entity `normalized.tests` is greater than `0` or whose path matches `is_test_like_path` (`/tests/`, `/test/`, `/__tests__/`, `*_test.rs`, `*_test.py`, `*.test.{ts,tsx,js}`, `*.spec.{ts,tsx,js}`, or basename `test_*`), sorted by lines and truncated to `limit`.
+> [spec:tokei:def:mcp.discovery+1]
+> `tokei_discovery` projects a cached `AnalysisRecord` (with default `maxDepth: 3` and `limit: 10`) into an onboarding overview comprising `analysisId`, `profile` (`files`, `languages`, `lines`, `code`, `comments`, `blanks`, and relativized `paths`), `languages` (top languages by code with per-language entity totals), `directories`, `largestFiles` (top files by code), `testLocations`, `entityTotals`, `availableSections`, and `errors`. File paths are relativized against `cwd` via `display_path` (returning `"."` when equal to `cwd` and retaining the original path if outside `cwd`). `build_directory_rollups` aggregates each file into `"."` at depth `0` and each ancestor directory prefix up to `max(maxDepth, 1)`, totaling files, line metrics, test counts, `testFiles`, per-language code counts, and merged entities, sorted by code and truncated to `limit`. `testLocations` selects files whose entity `normalized.tests` is greater than `0` or whose path matches `is_test_like_path` (`tests/`, `test/`, `__tests__/`, `/tests/`, `/test/`, `/__tests__/`, `*_test.rs`, `*_test.py`, `*.test.{ts,tsx,js}`, `*.spec.{ts,tsx,js}`, or basename `test_*`), sorted by lines and truncated to `limit`.
 
 ### Refactor Hotspots and Deterministic Sorting (`tokei_refactor`)
 
-> [spec:tokei:sem:mcp.refactor]
-> When `tokei_refactor` is called on a cached `analysisId` (with default `limit: 10`), it builds `largeFiles` (top files by code), `complexityHotspots` (Rust function cyclomatic records containing `name`, relativized `path`, `scope`, `startLine`, `endLine`, and `cyclomatic`, truncated to `limit`), `duplicateHotspots` (Rust duplication groups containing `kind`, `scope`, `duplicatedLines`, `similarity`, `memberCount`, and relativized `members`, truncated to `limit`), `testFootprintByDirectory` (directory rollups up to depth `3` filtered to directories with `tests > 0` or `testFiles > 0`), `entityTotals`, `availableSections`, `missingSections` (listing `"complexity"`, `"duplication"`, and `"entities"` when empty or absent), and `errors`. Across view tools, `sort_objects` orders items deterministically in descending order of the selected numeric metric (`code`, `lines` falling back to `duplicatedLines`, `comments`, or `blanks`), breaking ties in descending lexicographical order of the tie-break string field (`"language"`, `"path"`, or `"kind"`).
+> [spec:tokei:sem:mcp.refactor+1]
+> When `tokei_refactor` is called on a cached `analysisId` (with default `limit: 10`), it builds `largeFiles` (top files by code), `complexityHotspots` (Rust function cyclomatic records containing `name`, relativized `path`, `scope`, `startLine`, `endLine`, and `cyclomatic`, truncated to `limit`), `duplicateHotspots` (Rust duplication groups containing `kind`, `scope`, `duplicatedLines`, `similarity`, `memberCount`, and relativized `members`, truncated to `limit`), `testFootprintByDirectory` (directory rollups up to depth `3` filtered to directories with `tests > 0` or `testFiles > 0`), `entityTotals`, `availableSections`, `missingSections` (listing `"complexity"`, `"duplication"`, and `"entities"` when the corresponding `MachineOutput` section is absent), and `errors`. Across view tools, `sort_objects` orders items deterministically in descending order of the selected numeric metric (`code`, `lines` falling back to `duplicatedLines`, `comments`, or `blanks`), breaking ties in descending lexicographical order of the tie-break string field (`"language"`, `"path"`, or `"kind"`).
 
 ### Porting Snapshot View (`tokei_porting`)
 
