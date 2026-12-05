@@ -1,0 +1,90 @@
+generated_at 2026-12-05T12:13:24.403043Z
+
+seal d1c51ce136c021a6
+
+files (
+    {path CHANGELOG.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path CODE_OF_CONDUCT.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path CONTRIBUTING.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path Cargo.toml, code_loc 94, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path benchmark.sh, code_loc 38, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path build.rs, code_loc 137, function_count 5, max_cyclomatic 8, duplicate_memberships 0}
+    {path ci/build.bash, code_loc 13, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path ci/common.bash, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path ci/set_rust_version.bash, code_loc 3, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path ci/test.bash, code_loc 8, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path fuzz/Cargo.toml, code_loc 25, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path fuzz/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path fuzz/fuzz_targets/parse_from_slice.rs, code_loc 40, function_count 1, max_cyclomatic 3, duplicate_memberships 0}
+    {path fuzz/fuzz_targets/parse_from_slice_panic.rs, code_loc 7, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path fuzz/fuzz_targets/parse_from_slice_total.rs, code_loc 7, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path languages.json, code_loc 2118, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path plan/main.styx, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path src/analysis.rs, code_loc 13, function_count 1, max_cyclomatic 3, duplicate_memberships 0}
+    {path src/classify.rs, code_loc 136, function_count 7, max_cyclomatic 10, duplicate_memberships 1}
+    {path src/cli.rs, code_loc 552, function_count 8, max_cyclomatic 9, duplicate_memberships 0}
+    {path src/cli_utils.rs, code_loc 849, function_count 34, max_cyclomatic 35, duplicate_memberships 1}
+    {path src/config.rs, code_loc 69, function_count 2, max_cyclomatic 1, duplicate_memberships 0}
+    {path src/consts.rs, code_loc 8, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path src/entities.rs, code_loc 291, function_count 18, max_cyclomatic 23, duplicate_memberships 4}
+    {path src/fidelity/mod.rs, code_loc 274, function_count 20, max_cyclomatic 8, duplicate_memberships 5}
+    {path src/fidelity/ntreesitter.rs, code_loc 459, function_count 22, max_cyclomatic 30, duplicate_memberships 3}
+    {path src/input.rs, code_loc 184, function_count 3, max_cyclomatic 5, duplicate_memberships 0}
+    {path src/language/embedding.rs, code_loc 186, function_count 13, max_cyclomatic 9, duplicate_memberships 4}
+    {path src/language/language_type.rs, code_loc 696, function_count 26, max_cyclomatic 35, duplicate_memberships 2}
+    {path src/language/language_type.tera.rs, code_loc 314, function_count 3, max_cyclomatic 1, duplicate_memberships 0}
+    {path src/language/languages.rs, code_loc 147, function_count 14, max_cyclomatic 4, duplicate_memberships 3}
+    {path src/language/mod.rs, code_loc 93, function_count 9, max_cyclomatic 6, duplicate_memberships 1}
+    {path src/language/syntax.rs, code_loc 587, function_count 18, max_cyclomatic 19, duplicate_memberships 1}
+    {path src/lib.rs, code_loc 52, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path src/main.rs, code_loc 126, function_count 1, max_cyclomatic 12, duplicate_memberships 0}
+    {path src/output.rs, code_loc 157, function_count 5, max_cyclomatic 3, duplicate_memberships 0}
+    {path src/rust_checks/complexity.rs, code_loc 181, function_count 12, max_cyclomatic 4, duplicate_memberships 2}
+    {path src/rust_checks/duplication.rs, code_loc 232, function_count 6, max_cyclomatic 13, duplicate_memberships 8}
+    {path src/rust_checks/mod.rs, code_loc 12, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path src/sort.rs, code_loc 48, function_count 4, max_cyclomatic 6, duplicate_memberships 2}
+    {path src/stats.rs, code_loc 117, function_count 9, max_cyclomatic 3, duplicate_memberships 1}
+    {path src/syntax_tree.rs, code_loc 58, function_count 3, max_cyclomatic 2, duplicate_memberships 0}
+    {path src/utils/ext.rs, code_loc 126, function_count 10, max_cyclomatic 6, duplicate_memberships 0}
+    {path src/utils/fs.rs, code_loc 406, function_count 17, max_cyclomatic 18, duplicate_memberships 7}
+    {path src/utils/macros.rs, code_loc 93, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path src/utils/mod.rs, code_loc 4, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path tests/accuracy.rs, code_loc 47, function_count 1, max_cyclomatic 2, duplicate_memberships 0}
+    {path tests/embedding/file_triggeringprincipal_frame_1.html, code_loc 9, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path tests/entities.rs, code_loc 132, function_count 4, max_cyclomatic 3, duplicate_memberships 2}
+    {path tests/fidelity.rs, code_loc 240, function_count 11, max_cyclomatic 2, duplicate_memberships 0}
+    {path tests/fidelity/button.spec.tsx, code_loc 7, function_count 1, max_cyclomatic 0, duplicate_memberships 0}
+    {path tests/fidelity/mixed.rs, code_loc 11, function_count 2, max_cyclomatic 1, duplicate_memberships 0}
+    {path tests/fidelity/mixed_case.py, code_loc 8, function_count 3, max_cyclomatic 0, duplicate_memberships 0}
+    {path tests/output.rs, code_loc 106, function_count 3, max_cyclomatic 3, duplicate_memberships 2}
+    {path tests/rust_checks.rs, code_loc 268, function_count 8, max_cyclomatic 3, duplicate_memberships 2}
+    {path tokei-mcp/Cargo.toml, code_loc 18, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path tokei-mcp/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+    {path tokei-mcp/src/error.rs, code_loc 24, function_count 4, max_cyclomatic 1, duplicate_memberships 2}
+    {path tokei-mcp/src/install.rs, code_loc 127, function_count 8, max_cyclomatic 7, duplicate_memberships 1}
+    {path tokei-mcp/src/main.rs, code_loc 118, function_count 4, max_cyclomatic 3, duplicate_memberships 0}
+    {path tokei-mcp/src/state.rs, code_loc 49, function_count 3, max_cyclomatic 1, duplicate_memberships 0}
+    {path tokei-mcp/src/tools.rs, code_loc 1405, function_count 65, max_cyclomatic 18, duplicate_memberships 8}
+    {path tokei-mcp/tests/e2e.rs, code_loc 567, function_count 21, max_cyclomatic 3, duplicate_memberships 2}
+    {path tokei.example.toml, code_loc 4, function_count 0, max_cyclomatic 0, duplicate_memberships 0}
+)
+
+directories (
+    {path "", test_ratio_milli 747}
+    {path ci, test_ratio_milli 0}
+    {path fuzz, test_ratio_milli 0}
+    {path fuzz/fuzz_targets, test_ratio_milli 0}
+    {path plan, test_ratio_milli 0}
+    {path src, test_ratio_milli 51}
+    {path src/fidelity, test_ratio_milli 17}
+    {path src/language, test_ratio_milli 31}
+    {path src/rust_checks, test_ratio_milli 0}
+    {path src/utils, test_ratio_milli 1016}
+    {path tests, test_ratio_milli 0}
+    {path tests/embedding, test_ratio_milli 0}
+    {path tests/fidelity, test_ratio_milli 0}
+    {path tokei-mcp, test_ratio_milli 0}
+    {path tokei-mcp/src, test_ratio_milli 58}
+    {path tokei-mcp/tests, test_ratio_milli 0}
+)
