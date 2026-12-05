@@ -1,177 +1,74 @@
-use std::{error::Error, str::FromStr};
+use std::{error::Error, fs::File, io::Read, str::FromStr};
 
 use tokei::{DuplicationReport, FidelityDepth, LanguageMap, Languages, MachineOutput};
 
-macro_rules! supported_formats {
-    ($(
-        ($name:ident, $feature:expr, $variant:ident [$($krate:ident),+]) =>
-            $parse_kode:expr,
-            $print_kode:expr,
-    )+) => (
-        $( // for each format
-            $( // for each required krate
-                #[cfg(feature = $feature)] extern crate $krate;
-            )+
-        )+
-
-        /// Supported serialization formats.
-        ///
-        /// To enable all formats compile with the `all` feature.
-        // [spec:tokei:def:cli]
-        // [spec:tokei:req:cli.serialization+1]
-        #[cfg_attr(test, derive(strum_macros::EnumIter))]
-        #[derive(Debug, Clone)]
-        pub enum Format {
-            Json,
-            $(
-                #[cfg(feature = $feature)] $variant
-            ),+
-            // TODO: Allow adding format at runtime when used as a lib?
-        }
-
-        impl Format {
-            pub fn supported() -> &'static [&'static str] {
-                &[
-                    "json",
-                    $(
-                        #[cfg(feature = $feature)] stringify!($name)
-                    ),+
-                ]
-            }
-
-            pub fn all_feature_names() -> &'static [&'static str] {
-                &[
-                    $( $feature ),+
-                ]
-            }
-
-            pub fn not_supported() -> &'static [&'static str] {
-                &[
-                    $(
-                        #[cfg(not(feature = $feature))] stringify!($name)
-                    ),+
-                ]
-            }
-
-            // [spec:tokei:req:cli.serialization+1]
-            pub fn parse(input: &str) -> Option<LanguageMap> {
-                if input.is_empty() {
-                    return None
-                }
-
-                if let Ok(MachineOutput { languages, .. }) = serde_json::from_str::<MachineOutput>(input) {
-                    return Some(languages);
-                }
-
-                $(
-                    // attributes are not yet allowed on `if` expressions
-                    #[cfg(feature = $feature)]
-                    {
-                        let parse = &{ $parse_kode };
-
-                        if let Ok(MachineOutput { languages, .. }) = parse(input) {
-                            return Some(languages)
-                        }
-                    }
-                )+
-
-                // Didn't match any of the compiled serialization formats
-                None
-            }
-
-            // [spec:tokei:req:cli.serialization+1]
-            pub fn print(
-                &self,
-                languages: &Languages,
-                fidelity_depth: Option<FidelityDepth>,
-                duplication: Option<&DuplicationReport>,
-            ) -> Result<String, Box<dyn Error>> {
-                let output = MachineOutput::from_languages(languages, fidelity_depth, duplication);
-
-                match *self {
-                    Format::Json => Ok(serde_json::to_string(&output)?),
-                    $(
-                        #[cfg(feature = $feature)] Format::$variant => {
-                            let print= &{ $print_kode };
-                            Ok(print(&output)?)
-                        }
-                    ),+
-                }
-            }
-        }
-
-        // [spec:tokei:req:cli.serialization+1]
-        impl FromStr for Format {
-            type Err = String;
-
-            fn from_str(format: &str) -> Result<Self, Self::Err> {
-                match format {
-                    "json" => Ok(Format::Json),
-                    $(
-                        stringify!($name) => {
-                            #[cfg(feature = $feature)]
-                            return Ok(Format::$variant);
-
-                            #[cfg(not(feature = $feature))]
-                            return Err(format!(
-"This version of tokei was compiled without \
-any '{format}' serialization support, to enable serialization, \
-reinstall tokei with the features flag.
-
-    cargo install tokei --features {feature}
-
-If you want to enable all supported serialization formats, you can use the 'all' feature.
-
-    cargo install tokei --features all\n",
-                                format = stringify!($name),
-                                feature = $feature)
-                            );
-                        }
-                    ),+
-                    format => Err(format!("{:?} is not a supported serialization format", format)),
-                }
-            }
-        }
-    )
+// [spec:tokei:def:cli]
+// [spec:tokei:req:cli.serialization+2]
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum Format {
+    Json,
 }
 
-// The ordering of these determines the attempted order when parsing.
-supported_formats!(
-    (cbor, "cbor", Cbor [serde_cbor, hex]) =>
-        |input| {
-            hex::FromHex::from_hex(input)
-                .map_err(|e: hex::FromHexError| <Box<dyn Error>>::from(e))
-                .and_then(|hex: Vec<_>| Ok(serde_cbor::from_slice(&hex)?))
-        },
-        |languages| serde_cbor::to_vec(&languages).map(hex::encode),
+impl Format {
+    // [spec:tokei:req:cli.serialization+2]
+    pub fn parse(input: &str) -> Option<LanguageMap> {
+        if input.is_empty() {
+            return None;
+        }
+        serde_json::from_str::<MachineOutput>(input)
+            .ok()
+            .map(|output| output.languages)
+    }
 
-    (yaml, "yaml", Yaml [serde_yaml]) =>
-        serde_yaml::from_str,
-        serde_yaml::to_string,
-);
+    // [spec:tokei:req:cli.serialization+2]
+    pub fn print(
+        &self,
+        languages: &Languages,
+        fidelity_depth: Option<FidelityDepth>,
+        duplication: Option<&DuplicationReport>,
+    ) -> Result<String, Box<dyn Error>> {
+        let output = MachineOutput::from_languages(languages, fidelity_depth, duplication);
 
-// [spec:tokei:req:cli.serialization+1]
+        match *self {
+            Format::Json => Ok(serde_json::to_string(&output)?),
+        }
+    }
+}
+
+// [spec:tokei:req:cli.serialization+2]
+impl FromStr for Format {
+    type Err = String;
+
+    fn from_str(format: &str) -> Result<Self, Self::Err> {
+        match format {
+            "json" => Ok(Format::Json),
+            format => Err(format!(
+                "{:?} is not a supported serialization format (supported: json)",
+                format
+            )),
+        }
+    }
+}
+
+// [spec:tokei:req:cli.serialization+2]
 pub fn add_input(input: &str, languages: &mut Languages) -> bool {
-    use std::fs::File;
-    use std::io::Read;
-
     let map = match File::open(input) {
         Ok(mut file) => {
             let mut contents = String::new();
             if file.read_to_string(&mut contents).is_err() {
                 return false;
             }
-            convert_input(&contents)
+            Format::parse(&contents)
         }
         Err(_) => {
             if input == "stdin" {
-                let mut stdin = ::std::io::stdin();
+                let mut stdin = std::io::stdin();
                 let mut buffer = String::new();
 
                 let _ = stdin.read_to_string(&mut buffer);
-                convert_input(&buffer)
+                Format::parse(&buffer)
             } else {
-                convert_input(input)
+                Format::parse(input)
             }
         }
     };
@@ -184,35 +81,30 @@ pub fn add_input(input: &str, languages: &mut Languages) -> bool {
     }
 }
 
-fn convert_input(contents: &str) -> Option<LanguageMap> {
-    self::Format::parse(contents)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    use strum::IntoEnumIterator;
-    use tokei::Config;
-
     use std::path::Path;
 
-    // [spec:tokei:req:cli.serialization+1/test]
+    use tokei::Config;
+
+    use super::*;
+
+    // [spec:tokei:req:cli.serialization+2/test]
     #[test]
     fn formatting_print_matches_parse() {
-        // Get language results from sample dir
         let data_dir = Path::new("tests").join("data");
         let mut langs = Languages::new();
         langs.get_statistics(&[data_dir], &[], &Config::default());
 
-        // Check that the value matches after serializing and deserializing
-        for variant in Format::iter() {
-            let serialized = variant
-                .print(&langs, None, None)
-                .unwrap_or_else(|_| panic!("Failed serializing variant: {:?}", variant));
-            let deserialized = Format::parse(&serialized)
-                .unwrap_or_else(|| panic!("Failed deserializing variant: {:?}", variant));
-            assert_eq!(*langs, deserialized);
-        }
+        let serialized = Format::Json
+            .print(&langs, None, None)
+            .expect("Failed serializing JSON");
+        let deserialized = Format::parse(&serialized).expect("Failed deserializing JSON");
+        assert_eq!(*langs, deserialized);
+
+        assert_eq!(Format::from_str("json"), Ok(Format::Json));
+        assert!(Format::from_str("yaml").is_err());
+        assert!(Format::from_str("cbor").is_err());
+        assert!(Format::parse("").is_none());
     }
 }

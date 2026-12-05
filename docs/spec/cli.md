@@ -20,13 +20,13 @@ This specification covers the `tokei` binary's argument parsing, configuration p
 
 ## Serialization Formats and Input Merging
 
-> [spec:tokei:req:cli.serialization+1]
-> `Format` and `add_input` MUST provide structured serialization output and previous-run input deserialization as follows:
+> [spec:tokei:req:cli.serialization+2]
+> `Format` and `add_input` MUST provide structured JSON serialization output and previous-run input deserialization as follows:
 >
-> - `Format` MUST always support `json` (`Format::Json`), and MUST conditionally support hex-encoded `cbor` (feature `"cbor"`) and `yaml` (feature `"yaml"`). `Format::from_str` MUST return an informative Cargo feature error when a known format is not compiled in, and an unsupported-format error for unrecognized names.
-> - `Format::print` MUST construct a `MachineOutput` via `MachineOutput::from_languages` and serialize it according to the chosen `Format` variant.
-> - `Format::parse` MUST return `None` for empty input, attempt JSON deserialization into `MachineOutput` first, and then try each compiled optional format in macro order (`cbor`, `yaml`), returning the extracted `LanguageMap` on the first match.
-> - `add_input` MUST attempt to open its argument as a file path (returning `false` if the opened file cannot be read as UTF-8); if opening fails, it MUST read from standard input when the argument is `"stdin"`, or parse the argument string directly otherwise. On a successful parse, it MUST merge the `LanguageMap` into `Languages` via `+=`; on failure, the CLI MUST print parse diagnostics (including any uncompiled format names) to stderr and exit with status 1.
+> - `Format` MUST support `json` (`Format::Json`), and `Format::from_str` MUST reject any other format name with an unsupported-format error.
+> - `Format::print` MUST construct a `MachineOutput` via `MachineOutput::from_languages` and serialize it as JSON.
+> - `Format::parse` MUST return `None` for empty input and otherwise deserialize `MachineOutput` from JSON, returning the extracted `LanguageMap` on success.
+> - `add_input` MUST attempt to open its argument as a file path (returning `false` if the opened file cannot be read as UTF-8); if opening fails, it MUST read from standard input when the argument is `"stdin"`, or parse the argument string directly otherwise. On a successful parse, it MUST merge the `LanguageMap` into `Languages` via `+=`; on failure, the CLI MUST print parse diagnostics to stderr and exit with status 1.
 
 ## Streaming Output Mode
 

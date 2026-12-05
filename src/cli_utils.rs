@@ -6,7 +6,6 @@ use std::{
     str::FromStr,
 };
 
-use clap::crate_version;
 use colored::Colorize;
 use num_format::ToFormattedString;
 use tabled::{
@@ -18,26 +17,10 @@ use tabled::{
     },
 };
 
-use crate::input::Format;
 use tokei::classify::{categorize_report, CategoryBreakdown};
 use tokei::{DuplicationReport, FidelityDepth, Language, LanguageType, Languages, Report, Sort};
 
 const IDENT_INACCURATE: &str = "(!)";
-
-pub fn crate_version() -> String {
-    if Format::supported().is_empty() {
-        format!(
-            "{} compiled without serialization formats.",
-            crate_version!()
-        )
-    } else {
-        format!(
-            "{} compiled with serialization support: {}",
-            crate_version!(),
-            Format::supported().join(", ")
-        )
-    }
-}
 
 pub fn setup_logger(verbose_option: u64) {
     use log::LevelFilter;

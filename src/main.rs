@@ -53,10 +53,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     let config = cli.override_config(Config::from_config_files());
     let mut languages = Languages::new();
 
-    // [spec:tokei:req:cli.serialization+1]
+    // [spec:tokei:req:cli.serialization+2]
     if let Some(input) = cli.file_input() {
         if !add_input(input, &mut languages) {
-            Cli::print_input_parse_failure(input);
+            eprintln!("Error:\n Failed to parse input file: {}", input);
             process::exit(1);
         }
     }
@@ -134,7 +134,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         None
     };
 
-    // [spec:tokei:req:cli.serialization+1]
+    // [spec:tokei:req:cli.serialization+2]
     if let Some(format) = cli.output {
         let rendered = format.print(
             &languages,

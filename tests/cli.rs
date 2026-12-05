@@ -152,7 +152,7 @@ fn cli_streaming_simple_and_json_modes() {
     assert!(!json_out.contains("Total"));
 }
 
-// [spec:tokei:req:cli.serialization+1/test]
+// [spec:tokei:req:cli.serialization+2/test]
 #[test]
 fn cli_serialization_input_merge_and_errors() {
     let dir_a = TempDir::new().unwrap();

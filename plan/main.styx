@@ -383,6 +383,30 @@ children (
                     }
                 )
             }
+
+            {
+                id output.drop-cbor-yaml
+                title "Drop legacy cbor and yaml serialization formats and simplify Format"
+                priority 3
+                kind @chore
+                deps (output.cli)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T15:27:19.993998Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T15:28:19.783015Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
         )
     }
 

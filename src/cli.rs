@@ -1,6 +1,6 @@
 use std::{process, str::FromStr};
 
-use clap::{crate_description, value_parser, Arg, ArgAction, ArgMatches};
+use clap::{crate_description, crate_version, value_parser, Arg, ArgAction, ArgMatches};
 use colored::Colorize;
 use tokei::{
     Config, FidelityDepth, FidelityMode, LanguageType, Sort, BLANKS_COLUMN_WIDTH,
@@ -9,7 +9,7 @@ use tokei::{
 };
 
 use crate::{
-    cli_utils::{crate_version, NumberFormatStyle, TerminalDepth},
+    cli_utils::{NumberFormatStyle, TerminalDepth},
     input::Format,
 };
 
@@ -68,7 +68,10 @@ impl Cli {
     // [spec:tokei:req:cli.config-precedence]
     fn command() -> clap::Command {
         clap::Command::new("tokei")
-            .version(crate_version())
+            .version(format!(
+                "{} compiled with serialization support: json",
+                crate_version!()
+            ))
             .author("Erin P. <xampprocky@gmail.com> + Contributors")
             .styles(clap_cargo::style::CLAP_STYLING)
             .about(concat!(
@@ -249,10 +252,7 @@ impl Cli {
                     .long("output")
                     .short('o')
                     .value_parser(Format::from_str)
-                    .help(
-                        "Outputs Tokei in a specific format. Compile with additional features for \
-                        more format support.",
-                    ),
+                    .help("Outputs Tokei in a specific format (json)."),
             )
             .arg(
                 Arg::new("streaming")
@@ -597,33 +597,6 @@ impl Cli {
         config.types = self.types.take().or(config.types);
 
         config
-    }
-
-    // [spec:tokei:req:cli.serialization+1]
-    pub fn print_input_parse_failure(input_filename: &str) {
-        eprintln!("Error:\n Failed to parse input file: {}", input_filename);
-
-        let not_supported = Format::not_supported();
-        if !not_supported.is_empty() {
-            eprintln!(
-                "
-This version of tokei was compiled without serialization support for the following formats:
-
-    {not_supported}
-
-You may want to install any comma separated combination of {all:?}:
-
-    cargo install tokei --features {all:?}
-
-Or use the 'all' feature:
-
-    cargo install tokei --features all
-    \n",
-                not_supported = not_supported.join(", "),
-                // no space after comma to ease copypaste
-                all = self::Format::all_feature_names().join(",")
-            );
-        }
     }
 }
 
