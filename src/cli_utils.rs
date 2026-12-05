@@ -11,13 +11,13 @@ use num_format::ToFormattedString;
 use tabled::{
     builder::Builder,
     settings::{
+        Alignment, Modify,
         object::Columns,
         style::{HorizontalLine, Style},
-        Alignment, Modify,
     },
 };
 
-use tokei::classify::{categorize_report, CategoryBreakdown};
+use tokei::classify::{CategoryBreakdown, categorize_report};
 use tokei::{DuplicationReport, FidelityDepth, Language, LanguageType, Languages, Report, Sort};
 
 const IDENT_INACCURATE: &str = "(!)";

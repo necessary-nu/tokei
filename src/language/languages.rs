@@ -1,5 +1,5 @@
 use std::{
-    collections::{btree_map, BTreeMap},
+    collections::{BTreeMap, btree_map},
     iter::IntoIterator,
     ops::{AddAssign, Deref, DerefMut},
     path::Path,

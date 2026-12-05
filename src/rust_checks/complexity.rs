@@ -1,13 +1,14 @@
 use std::{collections::BTreeMap, path::Path};
 
 use ntreesitter_runtime::Node;
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    fidelity::{rust_scope_map, RustScopeMap, Scope},
+    LanguageType,
+    fidelity::{RustScopeMap, Scope, rust_scope_map},
     language::Language,
     stats::Report,
     syntax_tree::parse_tree,
-    LanguageType,
 };
 
 /// Cyclomatic complexity information for a single Rust function or method.

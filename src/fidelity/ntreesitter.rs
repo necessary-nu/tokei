@@ -3,11 +3,11 @@ use std::{collections::BTreeMap, path::Path};
 use ntreesitter_runtime::Node;
 
 use crate::{
+    LanguageType,
     syntax_tree::{
         is_js_callee, parse_tree, path_is_test_for_lang, rust_item_has_attr, rust_item_start_row,
         walk,
     },
-    LanguageType,
 };
 
 use super::{CodeLineMetric, FidelityMode, FidelityTree, Scope, SemanticKind};

@@ -6,6 +6,8 @@ mod syntax;
 
 use std::{collections::BTreeMap, mem, ops::AddAssign};
 
+use serde::{Deserialize, Serialize};
+
 pub use self::{language_type::*, languages::Languages};
 
 use crate::{sort::Sort, stats::Report};

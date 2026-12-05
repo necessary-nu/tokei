@@ -2076,7 +2076,6 @@ dependencies = [
  "log",
  "ntreesitter-catalog",
  "num-format",
- "once_cell",
  "parking_lot",
  "proptest",
  "rayon",

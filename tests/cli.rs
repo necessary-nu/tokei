@@ -146,9 +146,11 @@ fn cli_streaming_simple_and_json_modes() {
         .map(|line| serde_json::from_str(line).expect("valid json stream line"))
         .collect();
     assert_eq!(parsed.len(), 2);
-    assert!(parsed
-        .iter()
-        .all(|row| row["language"].is_string() && row["stats"].is_object()));
+    assert!(
+        parsed
+            .iter()
+            .all(|row| row["language"].is_string() && row["stats"].is_object())
+    );
     assert!(!json_out.contains("Total"));
 }
 

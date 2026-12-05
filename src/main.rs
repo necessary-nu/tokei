@@ -1,6 +1,3 @@
-#[macro_use]
-extern crate log;
-
 mod cli;
 mod cli_utils;
 mod input;
@@ -8,9 +5,9 @@ mod input;
 use std::{error::Error, io, process};
 
 use tokei::{
-    analyze_rust_duplication, AnalysisOptions, Config, DuplicationConfig, LanguageType, Languages,
-    BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, FALLBACK_ROW_LEN,
-    LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH, PATH_COLUMN_WIDTH,
+    AnalysisOptions, BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, Config,
+    DuplicationConfig, FALLBACK_ROW_LEN, LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH, LanguageType,
+    Languages, PATH_COLUMN_WIDTH, analyze_rust_duplication,
 };
 
 use crate::{cli::Cli, cli_utils::Printer, input::add_input};
@@ -69,7 +66,7 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     // [spec:tokei:req:cli.config-precedence]
     for path in &input {
-        if ::std::fs::metadata(path).is_err() {
+        if std::fs::metadata(path).is_err() {
             eprintln!("Error: '{}' not found.", path);
             process::exit(1);
         }

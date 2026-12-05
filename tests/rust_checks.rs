@@ -3,8 +3,8 @@ use std::{fs, path::Path, process::Command};
 use serde_json::Value;
 use tempfile::TempDir;
 use tokei::{
-    aggregate_language_complexity, analyze_rust_duplication, AnalysisOptions, Config,
-    DuplicationConfig, LanguageType, Languages, Scope,
+    AnalysisOptions, Config, DuplicationConfig, LanguageType, Languages, Scope,
+    aggregate_language_complexity, analyze_rust_duplication,
 };
 
 fn write_files(root: &Path, files: &[(&str, &str)]) {
@@ -227,18 +227,24 @@ fn rust_duplication_detects_exact_near_and_mixed_groups() {
         },
     );
 
-    assert!(duplication
-        .groups
-        .iter()
-        .any(|group| group.kind.to_string() == "Exact" && group.scope.to_string() == "Mixed"));
-    assert!(duplication
-        .groups
-        .iter()
-        .any(|group| group.kind.to_string() == "Near" && group.scope.to_string() == "Prod"));
-    assert!(duplication
-        .summary
-        .values()
-        .any(|summary| summary.groups > 0));
+    assert!(
+        duplication
+            .groups
+            .iter()
+            .any(|group| group.kind.to_string() == "Exact" && group.scope.to_string() == "Mixed")
+    );
+    assert!(
+        duplication
+            .groups
+            .iter()
+            .any(|group| group.kind.to_string() == "Near" && group.scope.to_string() == "Prod")
+    );
+    assert!(
+        duplication
+            .summary
+            .values()
+            .any(|summary| summary.groups > 0)
+    );
 }
 
 #[test]

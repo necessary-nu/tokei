@@ -120,6 +120,7 @@ assertions (
     {id mcp.test-backfill, kind @complete, author "brendan@necessary.nu", at 2026-12-05T14:23:08.132261Z}
     {id output.test-backfill, kind @complete, author "brendan@necessary.nu", at 2026-12-05T14:25:08.841092Z}
     {id output.drop-cbor-yaml, kind @complete, author "brendan@necessary.nu", at 2026-12-05T15:28:19.783015Z}
+    {id build.modernize-2024-deps, kind @complete, author "brendan@necessary.nu", at 2026-12-05T15:46:41.636214Z}
 )
 
 impl_evidence (

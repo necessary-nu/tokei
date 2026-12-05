@@ -5,9 +5,11 @@ use std::{
     path::{Component, Path},
 };
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
-    syntax_tree::{parse_tree, rust_item_has_attr, rust_item_start_row, walk},
     LanguageType,
+    syntax_tree::{parse_tree, rust_item_has_attr, rust_item_start_row, walk},
 };
 
 /// Coarse classification of a file into one of three content buckets.

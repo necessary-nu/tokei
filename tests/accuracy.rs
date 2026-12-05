@@ -1,17 +1,12 @@
-extern crate ignore;
-extern crate regex;
-extern crate tokei;
+use std::{fs, sync::LazyLock};
 
-use std::fs;
-
-use once_cell::sync::Lazy;
 use regex::Regex;
 use tokei::{Config, Languages};
 
-static LINES: Lazy<Regex> = Lazy::new(|| Regex::new(r"\d+ lines").unwrap());
-static CODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\d+ code").unwrap());
-static COMMENTS: Lazy<Regex> = Lazy::new(|| Regex::new(r"\d+ comments").unwrap());
-static BLANKS: Lazy<Regex> = Lazy::new(|| Regex::new(r"\d+ blanks").unwrap());
+static LINES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+ lines").unwrap());
+static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+ code").unwrap());
+static COMMENTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+ comments").unwrap());
+static BLANKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+ blanks").unwrap());
 
 macro_rules! get_digit {
     ($regex:expr, $text:expr) => {{
@@ -28,36 +23,6 @@ macro_rules! get_digit {
 
 mod config {
     use tokei::*;
-
-    /*
-    #[test]
-    fn extension_change() {
-        use std::collections::HashMap;
-        let mut languages = Languages::new();
-        let config = Config {
-            languages: {
-                let mut map = HashMap::new();
-                let mut config = LanguageConfig::new();
-                config.extensions(vec![String::from("cpp")]);
-                map.insert(LanguageType::C, config);
-
-                Some(map)
-            },
-            ..Config::default()
-        };
-
-        languages.get_statistics(&["tests/data/cpp.cpp"], &[], &config);
-
-        if languages.len() != 1 {
-            panic!("wrong languages detected: expected just C, found {:?}",
-                   languages.into_iter().collect::<Vec<_>>());
-        }
-
-        let (name, _) = languages.into_iter().next().unwrap();
-
-        assert_eq!(LanguageType::C, name);
-    }
-    */
 
     // [spec:tokei:req:parser.doc-quotes/test]
     #[test]

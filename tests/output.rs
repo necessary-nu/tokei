@@ -1,8 +1,8 @@
 use serde_json::Value;
 use tempfile::TempDir;
 use tokei::{
-    analyze_rust_duplication, AnalysisOptions, Config, DuplicationConfig, FidelityMode,
-    LanguageType, Languages, MachineOutput,
+    AnalysisOptions, Config, DuplicationConfig, FidelityMode, LanguageType, Languages,
+    MachineOutput, analyze_rust_duplication,
 };
 
 use std::{fs, path::Path};

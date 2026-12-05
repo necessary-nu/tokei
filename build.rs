@@ -1,7 +1,3 @@
-extern crate ignore;
-extern crate json5;
-extern crate serde_json;
-
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -27,7 +23,7 @@ fn generate_languages(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
     let json_string: String = fs::read_to_string("languages.json")?.parse()?;
     let mut json: Value = json5::from_str(&json_string)?;
 
-    for (_key, ref mut item) in json
+    for (_key, item) in json
         .get_mut("languages")
         .unwrap()
         .as_object_mut()
@@ -89,7 +85,7 @@ fn generate_tests_batch(
     string: &mut String,
 ) -> Result<(), Box<dyn error::Error>> {
     let walker = Walk::new(src_dir).filter(|p| match p {
-        Ok(ref p) => {
+        Ok(p) => {
             if let Ok(ref p) = p.metadata() {
                 p.is_file()
             } else {

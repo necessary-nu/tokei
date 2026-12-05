@@ -3,10 +3,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    aggregate_language_complexity, aggregate_language_entities, aggregate_language_fidelity,
-    classify::{categorize_report, CategoryBreakdown},
     DuplicationReport, EntityReport, FidelityDepth, FidelityTree, Language, LanguageType,
-    Languages, RustComplexityReport,
+    Languages, RustComplexityReport, aggregate_language_complexity, aggregate_language_entities,
+    aggregate_language_fidelity,
+    classify::{CategoryBreakdown, categorize_report},
 };
 
 /// A language-keyed map used in structured machine output.

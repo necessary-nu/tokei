@@ -5,13 +5,14 @@ use std::{
     io::{self, Read},
     path::{Path, PathBuf},
     str::FromStr,
+    sync::LazyLock,
 };
 
 use crate::{
     analysis::AnalysisOptions,
     config::Config,
     entities::analyze_entities,
-    fidelity::{classify_report, CodeLineMetric, FidelityMode},
+    fidelity::{CodeLineMetric, FidelityMode, classify_report},
     language::syntax::{FileContext, LanguageContext, SyntaxCounter},
     rust_checks::analyze_rust_complexity,
     stats::{CodeStats, Report},
@@ -23,9 +24,9 @@ use crate::{
 
 use encoding_rs_io::DecodeReaderBytesBuilder;
 use grep_searcher::{LineIter, LineStep};
-use once_cell::sync::Lazy;
+use log::{trace, warn};
 use rayon::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use self::LanguageType::*;
 
@@ -541,8 +542,8 @@ impl LanguageType {
     // [spec:tokei:req:parser.embed-lingua-franca]
     fn find_lf_target_language(&self, bytes: &[u8]) -> Option<LanguageType> {
         use regex::bytes::Regex;
-        static LF_TARGET_REGEX: Lazy<Regex> =
-            Lazy::new(|| Regex::new(r#"(?m)\btarget\s+(\w+)\s*($|;|\{)"#).unwrap());
+        static LF_TARGET_REGEX: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r#"(?m)\btarget\s+(\w+)\s*($|;|\{)"#).unwrap());
         LF_TARGET_REGEX.captures(bytes).and_then(|captures| {
             let name = captures.get(1).unwrap().as_bytes();
             if name == b"CCpp" {

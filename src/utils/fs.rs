@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, path::Path};
 
-use ignore::{overrides::OverrideBuilder, DirEntry, WalkBuilder, WalkState::Continue};
+use ignore::{DirEntry, WalkBuilder, WalkState::Continue, overrides::OverrideBuilder};
+use log::error;
 
 use rayon::prelude::*;
 
@@ -71,7 +72,9 @@ fn get_all_files_inner<A: AsRef<Path>>(
         let mut overrides = OverrideBuilder::new(override_root);
 
         for ignored in ignored_directories {
-            rs_error!(overrides.add(&format!("!{}", ignored)));
+            if let Err(err) = overrides.add(&format!("!{}", ignored)) {
+                error!("{}", err);
+            }
         }
 
         match overrides.build() {
@@ -191,7 +194,7 @@ mod tests {
     use super::IGNORE_FILE;
     use crate::{
         config::Config,
-        language::{languages::Languages, LanguageType},
+        language::{LanguageType, languages::Languages},
     };
 
     const FILE_CONTENTS: &[u8] = b"fn main() {}";
@@ -587,8 +590,8 @@ mod tests {
     fn walker_filters_types_and_invokes_callback() {
         use std::sync::Mutex;
 
-        static RECORDED: once_cell::sync::Lazy<Mutex<Vec<(LanguageType, std::path::PathBuf)>>> =
-            once_cell::sync::Lazy::new(|| Mutex::new(Vec::new()));
+        static RECORDED: std::sync::LazyLock<Mutex<Vec<(LanguageType, std::path::PathBuf)>>> =
+            std::sync::LazyLock::new(|| Mutex::new(Vec::new()));
 
         fn record(lang: LanguageType, report: crate::stats::Report) {
             RECORDED.lock().unwrap().push((lang, report.name));

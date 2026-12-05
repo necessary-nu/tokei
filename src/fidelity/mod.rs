@@ -5,11 +5,13 @@ use std::{
     str::FromStr,
 };
 
+use serde::{Deserialize, Serialize};
+
 use crate::{Language, Report};
 
 mod ntreesitter;
 
-pub(crate) use self::ntreesitter::{classify_report, rust_scope_map, RustScopeMap};
+pub(crate) use self::ntreesitter::{RustScopeMap, classify_report, rust_scope_map};
 
 #[derive(Clone, Copy, Debug)]
 // [spec:tokei:def:fidelity]

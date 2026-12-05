@@ -1,17 +1,16 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use aho_corasick::AhoCorasick;
 use dashmap::DashMap;
 use grep_searcher::LineStep;
-use log::Level::Trace;
-use once_cell::sync::Lazy;
+use log::{Level::Trace, log_enabled, trace};
 
 use super::embedding::{
-    RegexCache, RegexFamily, ENDING_LF_BLOCK_REGEX, ENDING_MARKDOWN_REGEX, END_SCRIPT, END_STYLE,
-    END_TEMPLATE,
+    END_SCRIPT, END_STYLE, END_TEMPLATE, ENDING_LF_BLOCK_REGEX, ENDING_MARKDOWN_REGEX, RegexCache,
+    RegexFamily,
 };
 use crate::LanguageType::LinguaFranca;
-use crate::{stats::CodeStats, utils::ext::SliceExt, Config, LanguageType};
+use crate::{Config, LanguageType, stats::CodeStats, utils::ext::SliceExt};
 
 /// Tracks the syntax of the language as well as the current state in the file.
 /// Current has what could be consider three types of mode.
@@ -87,7 +86,8 @@ pub(crate) struct SharedMatchers {
 impl SharedMatchers {
     // [spec:tokei:def:parser]
     pub fn new(language: LanguageType) -> Arc<Self> {
-        static MATCHERS: Lazy<DashMap<LanguageType, Arc<SharedMatchers>>> = Lazy::new(DashMap::new);
+        static MATCHERS: LazyLock<DashMap<LanguageType, Arc<SharedMatchers>>> =
+            LazyLock::new(DashMap::new);
 
         MATCHERS
             .entry(language)

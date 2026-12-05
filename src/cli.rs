@@ -1,11 +1,11 @@
 use std::{process, str::FromStr};
 
-use clap::{crate_description, crate_version, value_parser, Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgAction, ArgMatches, crate_description, crate_version, value_parser};
 use colored::Colorize;
+use log::debug;
 use tokei::{
-    Config, FidelityDepth, FidelityMode, LanguageType, Sort, BLANKS_COLUMN_WIDTH,
-    CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH,
-    PATH_COLUMN_WIDTH,
+    BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, Config, FidelityDepth,
+    FidelityMode, LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH, LanguageType, PATH_COLUMN_WIDTH, Sort,
 };
 
 use crate::{

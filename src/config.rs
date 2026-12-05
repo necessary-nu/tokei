@@ -1,6 +1,7 @@
 use std::{env, fs, path::PathBuf};
 
 use etcetera::BaseStrategy;
+use serde::Deserialize;
 
 use crate::language::LanguageType;
 use crate::sort::Sort;
@@ -227,51 +228,3 @@ mod tests {
         assert_eq!(merged.no_ignore_vcs, Some(false));
     }
 }
-
-/*
-/// Configuration for an individual [`LanguageType`].
-///
-/// ```
-/// use std::collections::HashMap;
-/// use tokei::{Config, LanguageConfig, LanguageType};
-///
-/// let config = Config {
-///     languages: {
-///         let cpp_conf = LanguageConfig {
-///             extensions: vec![String::from("c")],
-///         };
-///
-///         let mut languages_config = HashMap::new();
-///         languages_config.insert(LanguageType::Cpp, cpp_conf);
-///
-///         Some(languages_config)
-///     },
-///
-///     ..Config::default()
-/// };
-///
-/// ```
-///
-/// [`LanguageType`]: enum.LanguageType.html
-#[derive(Debug, Default, Deserialize)]
-pub struct LanguageConfig {
-    /// Additional extensions for a language. Any extensions that overlap with
-    /// already defined extensions from `tokei` will be ignored.
-    pub extensions: Vec<String>,
-}
-
-impl LanguageConfig {
-    /// Creates a new empty configuration. By default this will not change
-    /// anything from the default.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Accepts a `Vec<String>` representing additional extensions for a
-    /// language. Any extensions that overlap with already defined extensions
-    /// from `tokei` will be ignored.
-    pub fn extensions(&mut self, extensions: Vec<String>) {
-        self.extensions = extensions;
-    }
-}
-*/

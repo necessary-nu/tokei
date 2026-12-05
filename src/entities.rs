@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ntreesitter_runtime::Node;
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    syntax_tree::{is_js_callee, parse_tree, path_is_test_for_lang, rust_item_has_attr, walk},
     Language, LanguageType, Report,
+    syntax_tree::{is_js_callee, parse_tree, path_is_test_for_lang, rust_item_has_attr, walk},
 };
 
 /// Cross-language normalized entity counters.

@@ -349,21 +349,25 @@ fn fidelity_truncation_tests_mode_and_merge_mismatch() {
         .expect("tests fidelity");
 
     let depth0 = tree.truncate_paths(tokei::FidelityDepth::Levels(0));
-    assert!(depth0.scopes[&Scope::Prod]
-        .path
-        .as_ref()
-        .expect("path")
-        .children
-        .is_empty());
+    assert!(
+        depth0.scopes[&Scope::Prod]
+            .path
+            .as_ref()
+            .expect("path")
+            .children
+            .is_empty()
+    );
     assert_eq!(depth0.code(), tree.code());
 
     let full = tree.truncate_paths(tokei::FidelityDepth::File);
-    assert!(!full.scopes[&Scope::Prod]
-        .path
-        .as_ref()
-        .expect("path")
-        .children
-        .is_empty());
+    assert!(
+        !full.scopes[&Scope::Prod]
+            .path
+            .as_ref()
+            .expect("path")
+            .children
+            .is_empty()
+    );
 
     let mut semantic_langs = Languages::new();
     semantic_langs.get_statistics_with_fidelity(
@@ -449,24 +453,32 @@ async fn async_case() { let _ = prod(); }
         .expect("ts fidelity");
     assert!(ts_fid.scopes.contains_key(&Scope::Prod));
     assert!(ts_fid.scopes.contains_key(&Scope::Test));
-    assert!(ts_fid.scopes[&Scope::Prod]
-        .kinds
-        .contains_key(&SemanticKind::Imports));
-    assert!(ts_fid.scopes[&Scope::Prod]
-        .kinds
-        .contains_key(&SemanticKind::Declarations));
-    assert!(ts_fid.scopes[&Scope::Prod]
-        .kinds
-        .contains_key(&SemanticKind::Executable));
+    assert!(
+        ts_fid.scopes[&Scope::Prod]
+            .kinds
+            .contains_key(&SemanticKind::Imports)
+    );
+    assert!(
+        ts_fid.scopes[&Scope::Prod]
+            .kinds
+            .contains_key(&SemanticKind::Declarations)
+    );
+    assert!(
+        ts_fid.scopes[&Scope::Prod]
+            .kinds
+            .contains_key(&SemanticKind::Executable)
+    );
 
     let py_fid = languages[&LanguageType::Python].reports[0]
         .fidelity
         .as_ref()
         .expect("py fidelity");
     assert!(py_fid.scopes.contains_key(&Scope::Test));
-    assert!(py_fid.scopes[&Scope::Prod]
-        .kinds
-        .contains_key(&SemanticKind::Misc));
+    assert!(
+        py_fid.scopes[&Scope::Prod]
+            .kinds
+            .contains_key(&SemanticKind::Misc)
+    );
 
     let rs_fid = languages[&LanguageType::Rust].reports[0]
         .fidelity

@@ -6,9 +6,10 @@ use std::{
 
 use dupes_core::grouper::DuplicateGroup as CoreDuplicateGroup;
 use dupes_rust::parser::parse_source;
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    fidelity::{rust_scope_map, Scope},
+    fidelity::{Scope, rust_scope_map},
     language::Language,
 };
 
