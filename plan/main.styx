@@ -136,6 +136,22 @@ children (
                     core.parser
                     core.walk
                 )
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T14:07:36.027395Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:10:33.868298Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

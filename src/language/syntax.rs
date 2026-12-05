@@ -441,7 +441,7 @@ impl SyntaxCounter {
                 let mut end_of_block = lines.len();
 
                 while let Some((start, end)) = stepper.next(lines) {
-                    if lines[start..].trim().starts_with(comment_syntax) {
+                    if lines[start..end].trim().starts_with(comment_syntax) {
                         trace!("{}", String::from_utf8_lossy(&lines[start..end]));
                         let line = lines[start..end].trim_start();
                         let stripped_line = &line[3.min(line.len())..];

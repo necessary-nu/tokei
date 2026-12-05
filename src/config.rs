@@ -97,19 +97,22 @@ impl Config {
     pub fn from_config_files() -> Self {
         let conf_dir = etcetera::choose_base_strategy()
             .ok()
-            .map(|basedirs| basedirs.config_dir())
-            .and_then(Self::get_config)
-            .unwrap_or_default();
+            .map(|basedirs| basedirs.config_dir());
+        let home_dir = etcetera::home_dir().ok();
+        let current_dir = env::current_dir().ok();
 
-        let home_dir = etcetera::home_dir()
-            .ok()
-            .and_then(Self::get_config)
-            .unwrap_or_default();
+        Self::from_dirs(conf_dir, home_dir, current_dir)
+    }
 
-        let current_dir = env::current_dir()
-            .ok()
-            .and_then(Self::get_config)
-            .unwrap_or_default();
+    // [spec:tokei:req:walk.config-precedence]
+    fn from_dirs(
+        conf_dir: Option<PathBuf>,
+        home_dir: Option<PathBuf>,
+        current_dir: Option<PathBuf>,
+    ) -> Self {
+        let conf_dir = conf_dir.and_then(Self::get_config).unwrap_or_default();
+        let home_dir = home_dir.and_then(Self::get_config).unwrap_or_default();
+        let current_dir = current_dir.and_then(Self::get_config).unwrap_or_default();
 
         #[allow(clippy::or_fun_call)]
         Config {
@@ -117,7 +120,6 @@ impl Config {
                 .columns
                 .or(home_dir.columns.or(conf_dir.columns)),
             hidden: current_dir.hidden.or(home_dir.hidden.or(conf_dir.hidden)),
-            //languages: current_dir.languages.or(conf_dir.languages),
             treat_doc_strings_as_comments: current_dir.treat_doc_strings_as_comments.or(home_dir
                 .treat_doc_strings_as_comments
                 .or(conf_dir.treat_doc_strings_as_comments)),

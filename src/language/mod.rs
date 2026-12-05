@@ -1,6 +1,7 @@
 mod embedding;
 pub mod language_type;
 pub mod languages;
+mod styx;
 mod syntax;
 
 use std::{collections::BTreeMap, mem, ops::AddAssign};
@@ -172,13 +173,16 @@ impl Language {
 }
 
 // [spec:tokei:req:registry.inaccurate-tracking]
+// [spec:tokei:req:registry.languages-map-and-total+1]
 impl AddAssign for Language {
     fn add_assign(&mut self, mut rhs: Self) {
         self.comments += rhs.comments;
         self.blanks += rhs.blanks;
         self.code += rhs.code;
         self.reports.extend(mem::take(&mut rhs.reports));
-        self.children.extend(mem::take(&mut rhs.children));
+        for (lang, reports) in mem::take(&mut rhs.children) {
+            self.children.entry(lang).or_default().extend(reports);
+        }
         self.inaccurate |= rhs.inaccurate;
     }
 }

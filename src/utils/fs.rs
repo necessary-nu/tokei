@@ -52,21 +52,36 @@ fn get_all_files_inner<A: AsRef<Path>>(
     let languages = parking_lot::Mutex::new(languages);
     let (tx, rx) = crossbeam_channel::unbounded();
 
-    let mut paths = paths.iter();
-    let mut walker = WalkBuilder::new(paths.next().unwrap());
+    let mut paths_iter = paths.iter();
+    let Some(first_path) = paths_iter.next() else {
+        return;
+    };
+    let mut walker = WalkBuilder::new(first_path);
 
-    for path in paths {
+    for path in paths_iter {
         walker.add(path);
     }
 
     if !ignored_directories.is_empty() {
-        let mut overrides = OverrideBuilder::new(".");
+        let override_root = if paths.len() == 1 && first_path.as_ref().is_dir() {
+            first_path.as_ref()
+        } else {
+            Path::new(".")
+        };
+        let mut overrides = OverrideBuilder::new(override_root);
 
         for ignored in ignored_directories {
             rs_error!(overrides.add(&format!("!{}", ignored)));
         }
 
-        walker.overrides(overrides.build().expect("Excludes provided were invalid"));
+        match overrides.build() {
+            Ok(built) => {
+                walker.overrides(built);
+            }
+            Err(err) => {
+                error!("Excludes provided were invalid: {}", err);
+            }
+        }
     }
 
     let ignore = config.no_ignore.map(|b| !b).unwrap_or(true);
@@ -195,7 +210,7 @@ mod tests {
         fs::create_dir(path_name).expect("Couldn't create directory.rs within temp");
 
         super::get_all_files(
-            &[tmp_dir.into_path().to_str().unwrap()],
+            &[tmp_dir.path().to_str().unwrap()],
             &[],
             &mut languages,
             &Config::default(),

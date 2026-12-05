@@ -17,10 +17,10 @@ This specification defines Tokei's core data model (`LanguageType`, `CodeStats`,
 >
 > `Language::add_report` pushes a `Report` into `reports` and, for every `(lang, stats)` entry in `report.stats.blobs`, appends a child `Report` carrying the same `name` and cloned `stats` to `children[lang]`, without modifying the top-level `blanks`, `code`, or `comments` totals. `Language::total` recomputes `blanks`, `code`, and `comments` exclusively by summing `report.stats` across `self.reports`. `Language::summarise` returns a clone of `self` with every report in `self.children.values()` recursively summarised via `CodeStats::summarise()` and added into the cloned top-level `comments`, `code`, and `blanks` totals. `Language::is_empty` returns `true` if and only if `code == 0`, `comments == 0`, `blanks == 0`, and `children.is_empty()`.
 
-> [spec:tokei:req:registry.languages-map-and-total]
+> [spec:tokei:req:registry.languages-map-and-total+1]
 > `Languages` wraps `BTreeMap<LanguageType, Language>` (implementing `Deref`, `DerefMut`, `IntoIterator`, and transparent map serialization). `Languages::get_statistics`, `get_statistics_with_fidelity`, and `get_statistics_with_analysis` MUST populate the inner map via filesystem traversal and then invoke `Language::total()` in parallel across every entry.
 >
-> `Languages::total()` MUST construct a combined `Language` by calling `l.summarise()` on every entry `(ty, l)`, summing `comments`, `blanks`, and `code`, combining `inaccurate` with bitwise OR, and inserting `(ty, language.reports.clone())` into `total.children`. `Deserialize` for `Languages` MUST deserialize a `BTreeMap<LanguageType, Language>` (last-key-wins on duplicate keys) into `Languages`, whereas `AddAssign<BTreeMap<LanguageType, Language>>` for `Languages` MUST merge only entries whose `LanguageType` key already exists in `self` via `Language::add_assign`.
+> `Languages::total()` MUST construct a combined `Language` by calling `l.summarise()` on every entry `(ty, l)`, summing `comments`, `blanks`, and `code`, combining `inaccurate` with bitwise OR, and inserting `(ty, language.reports.clone())` into `total.children`. `Deserialize` for `Languages` MUST deserialize a `BTreeMap<LanguageType, Language>` (last-key-wins on duplicate keys) into `Languages`, and `AddAssign<BTreeMap<LanguageType, Language>>` for `Languages` MUST insert absent `LanguageType` keys and merge existing keys via `Language::add_assign` (which merges `children` reports per `LanguageType` key rather than overwriting).
 
 ## Language Detection and Lookup
 
