@@ -339,7 +339,6 @@ impl Cli {
     }
 
     #[cfg(test)]
-    #[allow(dead_code)]
     pub(crate) fn try_from_args<I, T>(args: I) -> Result<Self, String>
     where
         I: IntoIterator<Item = T>,
@@ -625,5 +624,44 @@ Or use the 'all' feature:
                 all = self::Format::all_feature_names().join(",")
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // [spec:tokei:req:cli.config-precedence/test]
+    #[test]
+    fn override_config_layers_flags_and_types() {
+        let base = Config {
+            hidden: Some(false),
+            no_ignore: Some(true),
+            no_ignore_dot: Some(false),
+            types: Some(vec![LanguageType::C]),
+            ..Config::default()
+        };
+
+        let mut cli = Cli::try_from_args(["tokei", "--hidden", "--no-ignore-vcs"]).unwrap();
+        let merged = cli.override_config(base);
+        assert_eq!(merged.hidden, Some(true));
+        assert_eq!(merged.no_ignore, Some(true));
+        assert_eq!(merged.no_ignore_dot, Some(false));
+        assert_eq!(merged.no_ignore_vcs, Some(true));
+        assert_eq!(merged.types, Some(vec![LanguageType::C]));
+
+        let mut typed = Cli::try_from_args(["tokei", "--types", "Rust,BogusLang,Python"]).unwrap();
+        let merged_types = typed.override_config(Config {
+            types: Some(vec![LanguageType::C]),
+            ..Config::default()
+        });
+        assert_eq!(
+            merged_types.types,
+            Some(vec![LanguageType::Rust, LanguageType::Python])
+        );
+
+        let bad_threshold =
+            Cli::try_from_args(["tokei", "--duplicates", "--duplicate-threshold", "1.5"]);
+        assert!(bad_threshold.is_err());
     }
 }

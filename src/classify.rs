@@ -206,3 +206,133 @@ fn is_doc_path(path: &Path) -> bool {
     }
     false
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    // [spec:tokei:req:output.classify-precedence/test]
+    #[test]
+    fn classify_precedence_and_all_segments() {
+        assert_eq!(
+            classify(Path::new("tests/docs/readme.md"), LanguageType::Markdown),
+            FileCategory::Test
+        );
+        assert_eq!(
+            classify(Path::new("src/docs/guide.rs"), LanguageType::Rust),
+            FileCategory::Doc
+        );
+        assert_eq!(
+            classify(Path::new("src/lib.rs"), LanguageType::Rust),
+            FileCategory::Code
+        );
+
+        for test_path in [
+            "Tests/a.rs",
+            "pkg/test/a.rs",
+            "web/__tests__/a.ts",
+            "spec/a.rb",
+            "specs/a.rb",
+            "src/foo_test.rs",
+            "src/foo_tests.rs",
+            "src/foo.test.ts",
+            "src/foo.spec.js",
+            "src/test_foo.py",
+        ] {
+            assert_eq!(
+                classify(Path::new(test_path), LanguageType::Rust),
+                FileCategory::Test,
+                "path={test_path}"
+            );
+        }
+
+        for doc_lang in [
+            LanguageType::Markdown,
+            LanguageType::Mdx,
+            LanguageType::Djot,
+            LanguageType::Text,
+            LanguageType::AsciiDoc,
+            LanguageType::ReStructuredText,
+            LanguageType::Tex,
+            LanguageType::Org,
+        ] {
+            assert_eq!(
+                classify(Path::new("src/notes.txt"), doc_lang),
+                FileCategory::Doc
+            );
+        }
+
+        for doc_path in ["docs/a.rs", "doc/a.rs", "DOCUMENTATION/a.rs"] {
+            assert_eq!(
+                classify(Path::new(doc_path), LanguageType::Rust),
+                FileCategory::Doc,
+                "path={doc_path}"
+            );
+        }
+    }
+
+    // [spec:tokei:sem:output.inline-test-ratio+1/test]
+    #[test]
+    fn categorize_and_ast_inline_test_ratio() {
+        let test_cat = categorize_report(Path::new("tests/it.rs"), LanguageType::Rust, 10, 2);
+        assert_eq!((test_cat.code, test_cat.tests, test_cat.docs), (0, 12, 0));
+
+        let doc_cat = categorize_report(Path::new("README.md"), LanguageType::Markdown, 3, 7);
+        assert_eq!((doc_cat.code, doc_cat.tests, doc_cat.docs), (0, 0, 10));
+
+        let py_cat = categorize_report(Path::new("src/app.py"), LanguageType::Python, 8, 2);
+        assert_eq!((py_cat.code, py_cat.tests, py_cat.docs), (8, 0, 2));
+
+        let dir = TempDir::new().unwrap();
+        let mixed = dir.path().join("lib.rs");
+        fs::write(
+            &mixed,
+            concat!(
+                "pub fn prod() -> i32 {\n",
+                "    1\n",
+                "}\n",
+                "#[cfg(test)]\n",
+                "mod tests {\n",
+                "    #[test]\n",
+                "    fn it_works() {\n",
+                "        assert_eq!(1, 1);\n",
+                "    }\n",
+                "}\n",
+            ),
+        )
+        .unwrap();
+        let mixed_cat = categorize_report(&mixed, LanguageType::Rust, 10, 0);
+        assert_eq!(mixed_cat.code, 3);
+        assert_eq!(mixed_cat.tests, 7);
+        assert_eq!(mixed_cat.docs, 0);
+
+        let fake = dir.path().join("fake.rs");
+        fs::write(
+            &fake,
+            concat!(
+                "// #[cfg(test)]\n",
+                "pub const SAMPLE: &str = \"#[cfg(test)]\\nmod fake {}\";\n",
+                "pub fn prod() -> i32 { 1 }\n",
+            ),
+        )
+        .unwrap();
+        let fake_cat = categorize_report(&fake, LanguageType::Rust, 3, 1);
+        assert_eq!((fake_cat.code, fake_cat.tests, fake_cat.docs), (3, 0, 1));
+
+        let empty = dir.path().join("empty.rs");
+        fs::write(&empty, "").unwrap();
+        let empty_cat = categorize_report(&empty, LanguageType::Rust, 0, 0);
+        assert_eq!((empty_cat.code, empty_cat.tests, empty_cat.docs), (0, 0, 0));
+
+        let missing_cat =
+            categorize_report(&dir.path().join("missing.rs"), LanguageType::Rust, 5, 1);
+        assert_eq!(
+            (missing_cat.code, missing_cat.tests, missing_cat.docs),
+            (5, 0, 1)
+        );
+    }
+}

@@ -114,3 +114,22 @@ fn machine_output_includes_analysis_sections() {
     assert!(json.get("Entities").is_some());
     assert!(json.get("Duplication").is_some());
 }
+
+// [spec:tokei:req:output.analysis-sections/test]
+// [spec:tokei:def:output.categories/test]
+#[test]
+fn output_omits_none_sections_and_populates_categories() {
+    let tempdir = fixture_project();
+    let mut languages = Languages::new();
+    languages.get_statistics(&[tempdir.path()], &[], &Config::default());
+
+    let output = MachineOutput::from_languages(&languages, None, None);
+    let json: Value = serde_json::to_value(output).expect("serialize machine output");
+
+    assert!(json["Categories"]["Rust"]["code"].as_u64().unwrap_or(0) > 0);
+    assert!(json["Categories"]["Total"]["tests"].as_u64().unwrap_or(0) > 0);
+    assert!(json.get("Fidelity").is_none());
+    assert!(json.get("Complexity").is_none());
+    assert!(json.get("Entities").is_none());
+    assert!(json.get("Duplication").is_none());
+}

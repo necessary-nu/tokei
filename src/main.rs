@@ -166,3 +166,19 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // [spec:tokei:req:cli.config-precedence/test]
+    #[test]
+    fn resolve_columns_precedence_and_clamp() {
+        assert_eq!(resolve_columns(Some(120), Some(100), Some(90)), 120);
+        assert_eq!(resolve_columns(None, Some(100), Some(90)), 100);
+        assert_eq!(resolve_columns(None, None, Some(95)), 95);
+        assert_eq!(resolve_columns(None, None, None), FALLBACK_ROW_LEN);
+        assert_eq!(resolve_columns(Some(40), None, None), FALLBACK_ROW_LEN);
+        assert_eq!(resolve_columns(None, Some(50), None), FALLBACK_ROW_LEN);
+    }
+}

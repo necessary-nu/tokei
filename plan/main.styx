@@ -366,6 +366,22 @@ children (
                 title "Backfill CLI and output tests for untested rules and table edges"
                 kind @test
                 deps (output.cli-table-and-io-fixes)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T14:23:29.747798Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:25:08.841092Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }

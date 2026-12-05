@@ -62,3 +62,23 @@ impl<'a> From<&'a Sort> for Cow<'a, Sort> {
         Cow::Borrowed(from)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // [spec:tokei:def:walk.sort-and-analysis-options/test]
+    #[test]
+    fn sort_from_str_and_serde_case_insensitive() {
+        assert_eq!(Sort::from_str("blanks"), Ok(Sort::Blanks));
+        assert_eq!(Sort::from_str("COMMENTS"), Ok(Sort::Comments));
+        assert_eq!(Sort::from_str("Code"), Ok(Sort::Code));
+        assert_eq!(Sort::from_str("files"), Ok(Sort::Files));
+        assert_eq!(Sort::from_str("Lines"), Ok(Sort::Lines));
+        assert!(Sort::from_str("invalid").is_err());
+
+        let parsed: Sort = serde_json::from_str("\"CODE\"").unwrap();
+        assert_eq!(parsed, Sort::Code);
+        assert!(serde_json::from_str::<Sort>("\"nope\"").is_err());
+    }
+}
