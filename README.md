@@ -510,6 +510,7 @@ Sql
 SRecode
 Stata
 Stratego
+Styx
 Svelte
 Svg
 Swift

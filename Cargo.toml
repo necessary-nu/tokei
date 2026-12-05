@@ -49,7 +49,7 @@ arbitrary = { version = "1.3.2", features = ["derive"] }
 ntreesitter-catalog = {
   path = "../ntreesitter/crates/ntreesitter-catalog",
   default-features = false,
-  features = ["javascript", "python", "rust", "tsx", "typescript"],
+  features = ["javascript", "python", "rust", "styx", "tsx", "typescript"],
 }
 ntreesitter-runtime = {
   package = "tree-sitter",

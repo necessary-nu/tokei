@@ -220,3 +220,50 @@ fn cli_json_output_includes_pruned_fidelity_section() {
                 .is_empty()
     );
 }
+
+#[test]
+fn styx_fidelity_classifies_schema_imports_and_declarations() {
+    let tempdir = TempDir::new().expect("create tempdir");
+    let config_path = tempdir.path().join("config.styx");
+    fs::write(
+        &config_path,
+        "\
+/// Config header
+@ schema.styx
+
+name \"demo\"
+server {
+    host localhost
+    port 8080
+}
+",
+    )
+    .expect("write styx fixture");
+
+    let mut languages = Languages::new();
+    languages.get_statistics_with_fidelity(
+        &[&config_path],
+        &[],
+        &Config::default(),
+        FidelityMode::Semantic,
+    );
+
+    let report = &languages[&LanguageType::Styx].reports[0];
+    let fidelity = report
+        .fidelity
+        .as_ref()
+        .expect("missing Styx fidelity tree");
+    let prod = fidelity
+        .scopes
+        .get(&Scope::Prod)
+        .expect("missing Styx prod scope");
+    assert_eq!(prod.code, 6);
+    assert_eq!(
+        prod.kinds.get(&SemanticKind::Imports).map(|t| t.code),
+        Some(1)
+    );
+    assert_eq!(
+        prod.kinds.get(&SemanticKind::Declarations).map(|t| t.code),
+        Some(5)
+    );
+}

@@ -129,6 +129,12 @@ impl LanguageType {
             );
         }
 
+        if self == Styx {
+            if let Some(result) = self.parse_styx(text, config, collect_code_lines) {
+                return result;
+            }
+        }
+
         let syntax = {
             let mut syntax_mut = SyntaxCounter::new(self);
             if self == LinguaFranca {
@@ -505,6 +511,195 @@ impl LanguageType {
         Some(jupyter_stats)
     }
 
+    fn parse_styx(
+        &self,
+        text: &[u8],
+        config: &Config,
+        collect_code_lines: bool,
+    ) -> Option<(CodeStats, Option<Vec<CodeLineMetric>>)> {
+        let tree = crate::syntax_tree::parse_tree(Styx, text)?;
+        let mut lines = Vec::new();
+        let mut stepper = LineStep::new(b'\n', 0, text.len());
+        while let Some(range) = stepper.next(text) {
+            lines.push(range);
+        }
+        if lines.is_empty() {
+            return Some((CodeStats::new(), collect_code_lines.then(Vec::new)));
+        }
+
+        #[derive(Clone, Copy, Eq, PartialEq)]
+        enum StyxLineRole {
+            Normal,
+            Literal,
+            Embedded,
+        }
+
+        fn mark_role_range(
+            roles: &mut [StyxLineRole],
+            start: usize,
+            end: usize,
+            role: StyxLineRole,
+        ) {
+            if roles.is_empty() || start > end {
+                return;
+            }
+            let max_idx = roles.len() - 1;
+            if start > max_idx {
+                return;
+            }
+            let end = end.min(max_idx);
+            for slot in &mut roles[start..=end] {
+                if *slot != StyxLineRole::Embedded {
+                    *slot = role;
+                }
+            }
+        }
+
+        fn node_line_range(node: ntreesitter_runtime::Node<'_>) -> Option<(usize, usize)> {
+            if node.start_byte() >= node.end_byte() {
+                return None;
+            }
+            let start = node.start_position().row;
+            let mut end = node.end_position().row;
+            if node.end_position().column == 0 && end > start {
+                end -= 1;
+            }
+            Some((start, end))
+        }
+
+        fn mark_role(
+            roles: &mut [StyxLineRole],
+            node: ntreesitter_runtime::Node<'_>,
+            role: StyxLineRole,
+        ) {
+            if let Some((start, end)) = node_line_range(node) {
+                mark_role_range(roles, start, end, role);
+            }
+        }
+
+        fn resolve_styx_heredoc_lang(lang: &str) -> Option<LanguageType> {
+            let lang = lang.trim();
+            if lang.is_empty() {
+                return None;
+            }
+            LanguageType::from_str(lang)
+                .ok()
+                .or_else(|| LanguageType::from_file_extension(lang))
+                .or_else(|| {
+                    let lower = lang.to_ascii_lowercase();
+                    LanguageType::from_str(&lower)
+                        .ok()
+                        .or_else(|| LanguageType::from_file_extension(&lower))
+                })
+        }
+
+        fn collect_styx_nodes(
+            node: ntreesitter_runtime::Node<'_>,
+            text: &[u8],
+            roles: &mut [StyxLineRole],
+            embedded_blocks: &mut Vec<(LanguageType, usize, usize)>,
+        ) {
+            match node.kind() {
+                "heredoc" => {
+                    let mut lang = None;
+                    let mut content = None;
+                    let mut cursor = node.walk();
+                    for child in node.named_children(&mut cursor) {
+                        match child.kind() {
+                            "heredoc_lang" => {
+                                lang = child
+                                    .utf8_text(text)
+                                    .ok()
+                                    .and_then(resolve_styx_heredoc_lang);
+                            }
+                            "heredoc_content" => {
+                                content = Some(child);
+                            }
+                            _ => {}
+                        }
+                    }
+
+                    mark_role(roles, node, StyxLineRole::Literal);
+                    if let (Some(embedded_lang), Some(content_node)) = (lang, content) {
+                        if let Some((mut start_row, end_row)) = node_line_range(content_node) {
+                            let mut content_start = content_node.start_byte();
+                            let content_end = content_node.end_byte();
+                            // tree-sitter-styx's heredoc_content starts at the newline
+                            // terminating the `<<DELIM[,lang]` header line.
+                            if start_row == node.start_position().row {
+                                if text.get(content_start) == Some(&b'\r') {
+                                    content_start += 1;
+                                }
+                                if text.get(content_start) == Some(&b'\n') {
+                                    content_start += 1;
+                                    start_row += 1;
+                                }
+                            }
+                            if content_start < content_end && start_row <= end_row {
+                                mark_role_range(roles, start_row, end_row, StyxLineRole::Embedded);
+                                embedded_blocks.push((embedded_lang, content_start, content_end));
+                            }
+                        }
+                    }
+                    return;
+                }
+                "quoted_scalar" | "raw_scalar" => {
+                    mark_role(roles, node, StyxLineRole::Literal);
+                    return;
+                }
+                _ => {}
+            }
+
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                collect_styx_nodes(child, text, roles, embedded_blocks);
+            }
+        }
+
+        let mut roles = vec![StyxLineRole::Normal; lines.len()];
+        let mut embedded_blocks = Vec::new();
+        collect_styx_nodes(tree.root_node(), text, &mut roles, &mut embedded_blocks);
+
+        let mut stats = CodeStats::new();
+        for (embedded_lang, start_byte, end_byte) in embedded_blocks {
+            let blob = embedded_lang.parse_from_slice(&text[start_byte..end_byte], config);
+            *stats.blobs.entry(embedded_lang).or_default() += blob;
+        }
+
+        let mut code_lines = collect_code_lines.then(Vec::new);
+        for (line_number, ((start, end), role)) in lines.into_iter().zip(roles).enumerate() {
+            let raw_line = &text[start..end];
+            match role {
+                StyxLineRole::Embedded => {}
+                StyxLineRole::Literal => {
+                    stats.code += 1;
+                    Self::push_code_line(
+                        &mut code_lines,
+                        line_number,
+                        Self::first_code_byte(start, raw_line),
+                    );
+                }
+                StyxLineRole::Normal => {
+                    let trimmed = raw_line.trim();
+                    if trimmed.is_empty() {
+                        stats.blanks += 1;
+                    } else if trimmed.starts_with(b"//") {
+                        stats.comments += 1;
+                    } else {
+                        stats.code += 1;
+                        Self::push_code_line(
+                            &mut code_lines,
+                            line_number,
+                            Self::first_code_byte(start, raw_line),
+                        );
+                    }
+                }
+            }
+        }
+
+        Some((stats, code_lines))
+    }
+
     /// The embedded language in LF is declared in a construct that looks like this: `target C;`, `target Python`.
     /// This is the first thing in the file (although there may be comments before).
     fn find_lf_target_language(&self, bytes: &[u8]) -> Option<LanguageType> {
@@ -573,5 +768,37 @@ mod tests {
         assert_eq!(stats.blobs.len(), 1, "num embedded languages");
         let rust_stats = stats.blobs.get(&Rust).expect("should have a Rust entry");
         assert_stats(rust_stats, 2, 5, 1);
+    }
+
+    #[test]
+    fn styx_embedded_heredoc_language_is_counted() {
+        let file_text =
+            fs::read_to_string(Path::new("tests").join("data").join("styx.styx")).unwrap();
+
+        let stats = Styx.parse_from_str(file_text, &Config::default());
+
+        assert_stats(&stats, 6, 22, 7);
+
+        assert_eq!(stats.blobs.len(), 1, "num embedded languages");
+        let rust_stats = stats.blobs.get(&Rust).expect("should have a Rust entry");
+        assert_stats(rust_stats, 1, 3, 1);
+    }
+
+    #[test]
+    fn styx_raw_strings_and_doc_comments() {
+        let source = "\
+/// trailing doc comment test
+path r\"C:\\dir\\\"
+quoted \"line 1
+// still quoted
+line 3\"
+
+/// dangling doc comment at EOF";
+
+        let stats = Styx.parse_from_str(source, &Config::default());
+        assert_stats(&stats, 1, 4, 2);
+
+        let empty = Styx.parse_from_str("", &Config::default());
+        assert_stats(&empty, 0, 0, 0);
     }
 }

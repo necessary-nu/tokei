@@ -135,6 +135,15 @@ fn path_is_test(language: LanguageType, path: &Path) -> bool {
                 || filename.starts_with("test_")
                 || filename.ends_with("_test.py")
         }
+        LanguageType::Styx => {
+            path.contains("/tests/")
+                || path.contains("\\tests\\")
+                || path.contains("/test/")
+                || path.contains("\\test\\")
+                || filename.ends_with("_test.styx")
+                || filename.ends_with(".test.styx")
+                || filename.ends_with(".spec.styx")
+        }
         _ => false,
     }
 }
@@ -271,6 +280,7 @@ fn classify_semantic_line(
                 js_like_semantic_kind(language, node, source)
             }
             LanguageType::Python => python_semantic_kind(node, source),
+            LanguageType::Styx => styx_semantic_kind(node),
             _ => None,
         };
 
@@ -450,6 +460,27 @@ fn python_is_module_scope(node: Node<'_>) -> bool {
     }
 
     true
+}
+
+fn styx_semantic_kind(node: Node<'_>) -> Option<SemanticKind> {
+    match node.kind() {
+        "entry" => {
+            let is_root = node
+                .parent()
+                .is_some_and(|parent| parent.kind() == "document");
+            let is_unit_key = node
+                .child_by_field_name("key")
+                .and_then(|key| key.child_by_field_name("payload"))
+                .is_some_and(|payload| payload.kind() == "unit");
+            if is_root && is_unit_key {
+                Some(SemanticKind::Imports)
+            } else {
+                Some(SemanticKind::Declarations)
+            }
+        }
+        "object" | "attribute" | "attributes" => Some(SemanticKind::Declarations),
+        _ => None,
+    }
 }
 
 fn node_row_range(node: Node<'_>) -> (usize, usize) {

@@ -6,6 +6,7 @@ const SUPPORTED_IDS: &[(LanguageType, &str)] = &[
     (LanguageType::JavaScript, "javascript"),
     (LanguageType::Python, "python"),
     (LanguageType::Rust, "rust"),
+    (LanguageType::Styx, "styx"),
     (LanguageType::Tsx, "tsx"),
     (LanguageType::TypeScript, "typescript"),
 ];
@@ -46,6 +47,7 @@ mod tests {
             (LanguageType::JavaScript, b"function f() {}".as_slice()),
             (LanguageType::Python, b"def f():\n    pass\n".as_slice()),
             (LanguageType::Rust, b"fn f() {}".as_slice()),
+            (LanguageType::Styx, b"name \"styx\"\nport 8080\n".as_slice()),
             (
                 LanguageType::Tsx,
                 b"const view = <main>ok</main>;".as_slice(),

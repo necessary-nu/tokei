@@ -1756,6 +1756,12 @@
       "quotes": [["\\\"", "\\\""], ["'", "'"]],
       "extensions": ["styl"]
     },
+    "Styx": {
+      "line_comment": ["//"],
+      "quotes": [["\\\"", "\\\""]],
+      "verbatim_quotes": [["r###\\\"", "\\\"###"], ["r##\\\"", "\\\"##"], ["r#\\\"", "\\\"#"]],
+      "extensions": ["styx"]
+    },
     "Svelte": {
       "multi_line_comments": [["<!--", "-->"]],
       "important_syntax": ["<script", "<style"],
