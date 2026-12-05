@@ -150,9 +150,9 @@ fn analyze_returns_cached_analysis_and_summary_rollups() {
     assert!(analysis["analysis"]["Complexity"]["Rust"]["functions"].is_array());
     assert!(analysis["analysis"]["Entities"]["Total"]["normalized"].is_object());
     assert!(analysis["analysis"]["Duplication"]["Rust"]["groups"].is_array());
-    assert_eq!(analysis["availableSections"]["complexity"].as_bool(), Some(true));
-    assert_eq!(analysis["availableSections"]["entities"].as_bool(), Some(true));
-    assert_eq!(analysis["availableSections"]["duplication"].as_bool(), Some(true));
+    assert_eq!(analysis["availableSections"]["complexity"]["present"].as_bool(), Some(true));
+    assert_eq!(analysis["availableSections"]["entities"]["present"].as_bool(), Some(true));
+    assert_eq!(analysis["availableSections"]["duplication"]["present"].as_bool(), Some(true));
     assert_eq!(analysis["errors"]["warnings"].as_array().map(Vec::len), Some(0));
     assert_eq!(analysis["options"]["detail"].as_str(), Some("full"));
     assert_eq!(analysis["options"]["cwd"].as_str(), Some(tempdir.path().to_string_lossy().as_ref()));
@@ -204,8 +204,8 @@ fn analyze_returns_cached_analysis_and_summary_rollups() {
             .as_array()
             .is_some_and(|items| !items.is_empty())
     );
-    assert_eq!(summary["availableSections"]["complexity"].as_bool(), Some(true));
-    assert_eq!(summary["availableSections"]["entities"].as_bool(), Some(true));
+    assert_eq!(summary["availableSections"]["complexity"]["present"].as_bool(), Some(true));
+    assert_eq!(summary["availableSections"]["entities"]["present"].as_bool(), Some(true));
     assert_eq!(summary["errors"]["warnings"].as_array().map(Vec::len), Some(0));
     assert_eq!(
         summary["topFiles"][0]["path"].as_str().unwrap_or_default().starts_with("src/"),
@@ -274,7 +274,7 @@ fn summary_includes_fidelity_summary_and_missing_sections() {
         }),
     );
     let analysis_id = analysis["analysisId"].as_str().expect("analysis id");
-    assert_eq!(analysis["availableSections"]["fidelity"].as_bool(), Some(true));
+    assert_eq!(analysis["availableSections"]["fidelity"]["present"].as_bool(), Some(true));
     assert_eq!(analysis["analysis"]["Fidelity"]["Total"]["scopes"]["prod"]["kinds"]["declarations"]["children"].get("src").is_some(), true);
 
     let summary = client.call_tool(
@@ -283,10 +283,10 @@ fn summary_includes_fidelity_summary_and_missing_sections() {
             "analysisId": analysis_id
         }),
     );
-    assert_eq!(summary["availableSections"]["fidelity"].as_bool(), Some(true));
-    assert_eq!(summary["availableSections"]["complexity"].as_bool(), Some(false));
-    assert_eq!(summary["availableSections"]["entities"].as_bool(), Some(true));
-    assert_eq!(summary["availableSections"]["duplication"].as_bool(), Some(false));
+    assert_eq!(summary["availableSections"]["fidelity"]["present"].as_bool(), Some(true));
+    assert_eq!(summary["availableSections"]["complexity"]["present"].as_bool(), Some(false));
+    assert_eq!(summary["availableSections"]["entities"]["present"].as_bool(), Some(true));
+    assert_eq!(summary["availableSections"]["duplication"]["present"].as_bool(), Some(false));
     assert!(summary["missingSections"].as_array().is_some_and(|items| items.iter().any(|item| item.as_str() == Some("complexity"))));
     assert!(summary["missingSections"].as_array().is_some_and(|items| items.iter().any(|item| item.as_str() == Some("duplication"))));
     assert_eq!(summary["fidelitySummary"]["mode"].as_str(), Some("semantic"));
@@ -295,6 +295,46 @@ fn summary_includes_fidelity_summary_and_missing_sections() {
             .get("src")
             .is_some(),
         true
+    );
+}
+
+#[test]
+fn quick_returns_summary_without_intermediate_analysis_id() {
+    let tempdir = fixture_project();
+    let mut client = McpClient::spawn();
+    let quick = client.call_tool(
+        "tokei_quick",
+        json!({
+            "cwd": tempdir.path(),
+            "paths": ["src"],
+            "limit": 5
+        }),
+    );
+    // Returns the summary shape directly.
+    assert!(quick["analysisId"].as_str().is_some());
+    assert!(quick["topLanguages"].as_array().is_some());
+    assert!(quick["topFiles"].as_array().is_some());
+    // Defaults inject fidelity=tests and entities=true, so fidelity summary and entity totals should be present.
+    assert!(quick["fidelitySummary"].is_object());
+    assert!(quick["entitySummary"].is_object());
+    assert_eq!(quick["availableSections"]["fidelity"]["requested"].as_bool(), Some(true));
+    assert_eq!(quick["availableSections"]["entities"]["requested"].as_bool(), Some(true));
+}
+
+#[test]
+fn analyze_rejects_missing_cwd() {
+    let mut client = McpClient::spawn();
+    let error = client.call_tool_error(
+        "tokei_analyze",
+        json!({
+            "paths": ["src"]
+        }),
+    );
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|msg| msg.contains("cwd is required")),
+        "expected 'cwd is required' error, got: {error}"
     );
 }
 

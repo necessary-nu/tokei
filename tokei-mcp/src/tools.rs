@@ -12,7 +12,7 @@ use tokei::{
 };
 
 use crate::error::{AppError, AppResult};
-use crate::state::{AnalysisErrors, AnalysisRecord, AnalysisSections, AppState};
+use crate::state::{AnalysisErrors, AnalysisRecord, AnalysisSections, AppState, SectionStatus};
 
 pub fn mcp_tool_response(result: Value) -> CallToolResult {
     let text = serde_json::to_string_pretty(&result).unwrap_or_else(|_| "{}".to_owned());
@@ -36,7 +36,7 @@ pub fn tool_descriptors() -> Vec<Tool> {
     vec![
         tool(
             "tokei_languages",
-            "List supported languages and their known extensions.",
+            "List all languages tokei can count and their file extensions. Use to check if a language is supported before running analyze.",
             json!({
                 "type": "object",
                 "properties": {}
@@ -44,11 +44,12 @@ pub fn tool_descriptors() -> Vec<Tool> {
         ),
         tool(
             "tokei_analyze",
-            "Run tokei analysis on one or more paths and return a cached analysisId plus the full structured result.",
+            "Required first step: run tokei analysis on one or more paths. Returns a cached analysisId for the view tools (summary/discovery/refactor/porting). By default, separates test from production code via fidelity='tests'. Pass entities=true for function/type/test counts, complexity=true for cyclomatic metrics, duplicates=true for Rust AST duplication detection.",
             json!({
                 "type": "object",
+                "required": ["cwd"],
                 "properties": {
-                    "cwd": { "type": "string" },
+                    "cwd": { "type": "string", "description": "Absolute path to the repository root to analyze." },
                     "paths": { "type": "array", "items": { "type": "string" } },
                     "exclude": { "type": "array", "items": { "type": "string" } },
                     "hidden": { "type": "boolean" },
@@ -57,12 +58,17 @@ pub fn tool_descriptors() -> Vec<Tool> {
                     "noIgnoreDot": { "type": "boolean" },
                     "noIgnoreVcs": { "type": "boolean" },
                     "types": { "type": "array", "items": { "type": "string" } },
-                    "fidelity": { "type": "string" },
+                    "fidelity": {
+                        "type": "string",
+                        "enum": ["tests", "semantic"],
+                        "description": "AST-aware reporting mode (defaults to 'tests'). 'tests' separates test from production code; 'semantic' additionally classifies lines as imports/declarations/executable/misc."
+                    },
                     "fidelityDepth": {
                         "oneOf": [
-                            { "type": "string" },
-                            { "type": "integer" }
-                        ]
+                            { "type": "string", "enum": ["file"] },
+                            { "type": "integer", "minimum": 0 }
+                        ],
+                        "description": "Maximum path depth to render in fidelity trees. Integer for component count, 'file' for individual files."
                     },
                     "detail": { "type": "string", "enum": ["compact", "full"] },
                     "sections": {
@@ -83,7 +89,7 @@ pub fn tool_descriptors() -> Vec<Tool> {
         ),
         tool(
             "tokei_summary",
-            "Return cached generic rollups from a prior tokei_analyze call, including top languages, files, entity counts, complexity findings, and duplicate groups.",
+            "Headline numbers from a prior tokei_analyze call: top N languages, top N files, entity totals, complexity hotspots, duplicate groups. Use when you want the quick rollup.",
             json!({
                 "type": "object",
                 "properties": {
@@ -96,7 +102,7 @@ pub fn tool_descriptors() -> Vec<Tool> {
         ),
         tool(
             "tokei_discovery",
-            "Return a repo-shape view for codebase discovery: language mix, directory rollups, largest files, tests, and entity counts.",
+            "Codebase shape for onboarding to a new repo: language mix, directory tree with test distribution, largest files, entity counts. Best with fidelity='tests' (the default).",
             json!({
                 "type": "object",
                 "properties": {
@@ -109,7 +115,7 @@ pub fn tool_descriptors() -> Vec<Tool> {
         ),
         tool(
             "tokei_refactor",
-            "Return a refactor-focused view: complexity hotspots, duplicate hotspots, large files, test footprint, and entity context.",
+            "Hotspot report for planning refactors: complex functions (cyclomatic), duplicate groups, large files, test footprint by directory. Requires complexity=true and/or duplicates=true on the analyze call.",
             json!({
                 "type": "object",
                 "properties": {
@@ -120,8 +126,23 @@ pub fn tool_descriptors() -> Vec<Tool> {
             }),
         ),
         tool(
+            "tokei_quick",
+            "One-shot analyze + summary for the common 'just give me the numbers' case. Runs analysis with fidelity='tests' and entities=true, then returns the summary view. Use this when you don't need the analysisId for follow-up view calls.",
+            json!({
+                "type": "object",
+                "required": ["cwd"],
+                "properties": {
+                    "cwd": { "type": "string", "description": "Absolute path to the repository root to analyze." },
+                    "paths": { "type": "array", "items": { "type": "string" } },
+                    "exclude": { "type": "array", "items": { "type": "string" } },
+                    "types": { "type": "array", "items": { "type": "string" } },
+                    "limit": { "type": "integer" }
+                }
+            }),
+        ),
+        tool(
             "tokei_porting",
-            "Return a stable single-target snapshot for porting or interface work: language mix, directory rollups, file sizes, tests, and entities.",
+            "Stable snapshot for before/after comparison during porting work: language mix, directory rollups, file sizes, tests, entities. Use with consistent `limit` across runs to diff the numbers.",
             json!({
                 "type": "object",
                 "properties": {
@@ -143,6 +164,7 @@ pub async fn handle_tool_call(
     match name {
         "tokei_languages" => tokei_languages(&arguments),
         "tokei_analyze" => tokei_analyze(state, &arguments).await,
+        "tokei_quick" => tokei_quick(state, &arguments).await,
         "tokei_summary" => tokei_summary(state, &arguments).await,
         "tokei_discovery" => tokei_discovery(state, &arguments).await,
         "tokei_refactor" => tokei_refactor(state, &arguments).await,
@@ -187,13 +209,14 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
     let cwd = arguments
         .get("cwd")
         .and_then(Value::as_str)
-        .map(PathBuf::from)
-        .unwrap_or(std::env::current_dir()?);
-    let cwd = if cwd.is_absolute() {
-        cwd
-    } else {
-        std::env::current_dir()?.join(cwd)
-    };
+        .ok_or_else(|| AppError::invalid_params("cwd is required: pass an absolute path to the repository root"))?;
+    let cwd = PathBuf::from(cwd);
+    if !cwd.is_absolute() {
+        return Err(AppError::invalid_params(format!(
+            "cwd must be an absolute path, got: {}",
+            cwd.display()
+        )));
+    }
     let paths = parse_string_list(arguments, "paths");
     let paths = if paths.is_empty() {
         vec![PathBuf::from(".")]
@@ -216,22 +239,31 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
     let exclude = parse_string_list(arguments, "exclude");
     let exclude_refs = exclude.iter().map(String::as_str).collect::<Vec<_>>();
 
-    let fidelity = arguments
-        .get("fidelity")
-        .and_then(Value::as_str)
-        .map(str::parse::<FidelityMode>)
-        .transpose()
-        .map_err(AppError::invalid_params)?;
+    let fidelity = match arguments.get("fidelity") {
+        Some(Value::String(value)) => Some(value.parse::<FidelityMode>().map_err(|_| {
+            AppError::invalid_params(format!(
+                "unsupported fidelity: {value}; valid values are \"tests\" or \"semantic\""
+            ))
+        })?),
+        Some(Value::Null) | None => Some(FidelityMode::Tests),
+        Some(_) => {
+            return Err(AppError::invalid_params(
+                "fidelity must be \"tests\" or \"semantic\"",
+            ));
+        }
+    };
     let fidelity_depth = match arguments.get("fidelityDepth") {
-        Some(Value::String(value)) => Some(
-            value
-                .parse::<FidelityDepth>()
-                .map_err(AppError::invalid_params)?,
-        ),
+        Some(Value::String(value)) => Some(value.parse::<FidelityDepth>().map_err(|_| {
+            AppError::invalid_params(format!(
+                "unsupported fidelityDepth: {value}; use \"file\" or a non-negative integer"
+            ))
+        })?),
         Some(Value::Number(value)) => Some(
             value
                 .as_u64()
-                .ok_or_else(|| AppError::invalid_params("fidelityDepth must be an integer"))?
+                .ok_or_else(|| {
+                    AppError::invalid_params("fidelityDepth must be a non-negative integer")
+                })?
                 .try_into()
                 .map(FidelityDepth::Levels)
                 .map_err(|_| AppError::invalid_params("fidelityDepth is too large"))?,
@@ -239,7 +271,7 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
         Some(Value::Null) | None => None,
         Some(_) => {
             return Err(AppError::invalid_params(
-                "fidelityDepth must be a string or integer",
+                "fidelityDepth must be \"file\" or a non-negative integer",
             ));
         }
     };
@@ -333,10 +365,22 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
         duplication.as_ref(),
     );
     let available_sections = AnalysisSections {
-        fidelity: output.fidelity.is_some(),
-        complexity: output.complexity.is_some(),
-        entities: output.entities.is_some(),
-        duplication: output.duplication.is_some(),
+        fidelity: SectionStatus {
+            requested: fidelity.is_some(),
+            present: output.fidelity.is_some(),
+        },
+        complexity: SectionStatus {
+            requested: complexity,
+            present: output.complexity.is_some(),
+        },
+        entities: SectionStatus {
+            requested: entities,
+            present: output.entities.is_some(),
+        },
+        duplication: SectionStatus {
+            requested: duplicates,
+            present: output.duplication.is_some(),
+        },
     };
     let record = AnalysisRecord {
         output,
@@ -403,6 +447,34 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
     );
 
     Ok(Value::Object(response))
+}
+
+async fn tokei_quick(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResult<Value> {
+    // Compose analyze + summary. Inject sensible defaults for the "give me the numbers" case.
+    let mut analyze_args = match arguments {
+        Value::Object(map) => map.clone(),
+        _ => return Err(AppError::invalid_params("tokei_quick arguments must be an object")),
+    };
+    // Forwarded as-is: cwd, paths, exclude, types.
+    // Strip fields that don't apply to analyze.
+    let limit = analyze_args.remove("limit");
+    // Apply quick-mode defaults.
+    analyze_args.entry("fidelity").or_insert(json!("tests"));
+    analyze_args.entry("entities").or_insert(json!(true));
+
+    let analyze_result = tokei_analyze(state.clone(), &Value::Object(analyze_args)).await?;
+    let analysis_id = analyze_result
+        .get("analysisId")
+        .and_then(Value::as_str)
+        .ok_or_else(|| AppError::invalid_params("tokei_analyze did not return analysisId"))?
+        .to_owned();
+
+    let mut summary_args = Map::new();
+    summary_args.insert("analysisId".to_owned(), Value::String(analysis_id));
+    if let Some(limit) = limit {
+        summary_args.insert("limit".to_owned(), limit);
+    }
+    tokei_summary(state, &Value::Object(summary_args)).await
 }
 
 async fn tokei_summary(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResult<Value> {
@@ -1318,10 +1390,17 @@ fn scope_key(scope: Scope) -> &'static str {
 
 fn available_sections_value(sections: AnalysisSections) -> Value {
     json!({
-        "fidelity": sections.fidelity,
-        "complexity": sections.complexity,
-        "entities": sections.entities,
-        "duplication": sections.duplication,
+        "fidelity": section_status_value(sections.fidelity),
+        "complexity": section_status_value(sections.complexity),
+        "entities": section_status_value(sections.entities),
+        "duplication": section_status_value(sections.duplication),
+    })
+}
+
+fn section_status_value(status: SectionStatus) -> Value {
+    json!({
+        "requested": status.requested,
+        "present": status.present,
     })
 }
 
@@ -1329,4 +1408,111 @@ fn errors_value(errors: &AnalysisErrors) -> Value {
     json!({
         "warnings": errors.warnings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parent_directories_root_file() {
+        assert_eq!(parent_directories("Cargo.toml", 3), vec![(".".to_owned(), 0)]);
+    }
+
+    #[test]
+    fn parent_directories_nested() {
+        assert_eq!(
+            parent_directories("src/frontend/tests.rs", 3),
+            vec![
+                (".".to_owned(), 0),
+                ("src".to_owned(), 1),
+                ("src/frontend".to_owned(), 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn parent_directories_respects_max_depth() {
+        assert_eq!(
+            parent_directories("a/b/c/d/e.rs", 2),
+            vec![
+                (".".to_owned(), 0),
+                ("a".to_owned(), 1),
+                ("a/b".to_owned(), 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn parent_directories_zero_depth_treated_as_one() {
+        assert_eq!(
+            parent_directories("src/lib.rs", 0),
+            vec![(".".to_owned(), 0), ("src".to_owned(), 1)]
+        );
+    }
+
+    #[test]
+    fn is_test_like_path_matches_test_directories() {
+        assert!(is_test_like_path("src/tests/helpers.rs"));
+        assert!(is_test_like_path("src/test/util.py"));
+        assert!(is_test_like_path("packages/ui/__tests__/button.tsx"));
+    }
+
+    #[test]
+    fn is_test_like_path_matches_suffixes() {
+        assert!(is_test_like_path("src/foo_test.rs"));
+        assert!(is_test_like_path("src/foo_test.py"));
+        assert!(is_test_like_path("src/foo.test.ts"));
+        assert!(is_test_like_path("src/foo.test.tsx"));
+        assert!(is_test_like_path("src/foo.test.js"));
+        assert!(is_test_like_path("src/foo.spec.ts"));
+    }
+
+    #[test]
+    fn is_test_like_path_matches_test_prefix() {
+        assert!(is_test_like_path("src/test_foo.py"));
+        assert!(is_test_like_path("pkg/sub/test_helpers.rs"));
+    }
+
+    #[test]
+    fn is_test_like_path_rejects_non_tests() {
+        assert!(!is_test_like_path("src/lib.rs"));
+        assert!(!is_test_like_path("src/testutil.rs"));
+        assert!(!is_test_like_path("src/contest.rs"));
+    }
+
+    #[test]
+    fn sort_objects_sorts_by_metric_descending() {
+        let mut items = vec![
+            json!({ "path": "a", "code": 10 }),
+            json!({ "path": "b", "code": 30 }),
+            json!({ "path": "c", "code": 20 }),
+        ];
+        sort_objects(&mut items, SortMetric::Code, "path");
+        assert_eq!(items[0]["path"], "b");
+        assert_eq!(items[1]["path"], "c");
+        assert_eq!(items[2]["path"], "a");
+    }
+
+    #[test]
+    fn sort_objects_tie_break_by_key() {
+        let mut items = vec![
+            json!({ "path": "z", "code": 10 }),
+            json!({ "path": "a", "code": 10 }),
+        ];
+        sort_objects(&mut items, SortMetric::Code, "path");
+        // Same code; tie-break by path, descending on the key
+        assert_eq!(items[0]["path"], "z");
+        assert_eq!(items[1]["path"], "a");
+    }
+
+    #[test]
+    fn sort_objects_lines_falls_back_to_duplicated_lines() {
+        let mut items = vec![
+            json!({ "kind": "fn", "duplicatedLines": 5 }),
+            json!({ "kind": "impl", "duplicatedLines": 20 }),
+        ];
+        sort_objects(&mut items, SortMetric::Lines, "kind");
+        assert_eq!(items[0]["kind"], "impl");
+    }
 }

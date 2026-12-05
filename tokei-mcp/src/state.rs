@@ -17,12 +17,18 @@ pub struct AnalysisErrors {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SectionStatus {
+    pub requested: bool,
+    pub present: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
 pub struct AnalysisSections {
-    pub fidelity: bool,
-    pub complexity: bool,
-    pub entities: bool,
-    pub duplication: bool,
+    pub fidelity: SectionStatus,
+    pub complexity: SectionStatus,
+    pub entities: SectionStatus,
+    pub duplication: SectionStatus,
 }
 
 #[derive(Debug, Default)]

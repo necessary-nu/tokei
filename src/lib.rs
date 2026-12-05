@@ -65,6 +65,7 @@ pub mod output;
 pub mod rust_checks;
 mod sort;
 mod stats;
+mod syntax_tree;
 
 pub use self::{
     analysis::AnalysisOptions,

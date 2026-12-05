@@ -7,9 +7,9 @@ use std::{
 
 use crate::{Language, Report};
 
-mod arborium;
+mod ntreesitter;
 
-pub(crate) use self::arborium::{classify_report, rust_scope_map, RustScopeMap};
+pub(crate) use self::ntreesitter::{classify_report, rust_scope_map, RustScopeMap};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CodeLineMetric {

@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use arborium_tree_sitter::{Node, Parser, Tree};
+use ntreesitter_runtime::Node;
 
-use crate::{Language, LanguageType, Report};
+use crate::{syntax_tree::parse_tree, Language, LanguageType, Report};
 
 /// Cross-language normalized entity counters.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -106,29 +106,6 @@ pub fn aggregate_language_entities(language: &Language) -> Option<EntityReport> 
 #[must_use]
 pub fn aggregate_report_entities(report: &Report) -> Option<EntityReport> {
     report.entities.clone()
-}
-
-fn parse_tree(language: LanguageType, source: &[u8]) -> Option<Tree> {
-    let mut parser = Parser::new();
-
-    match language {
-        LanguageType::Rust => parser
-            .set_language(&arborium_rust::language().into())
-            .ok()?,
-        LanguageType::JavaScript => parser
-            .set_language(&arborium_javascript::language().into())
-            .ok()?,
-        LanguageType::TypeScript => parser
-            .set_language(&arborium_typescript::language().into())
-            .ok()?,
-        LanguageType::Tsx => parser.set_language(&arborium_tsx::language().into()).ok()?,
-        LanguageType::Python => parser
-            .set_language(&arborium_python::language().into())
-            .ok()?,
-        _ => return None,
-    }
-
-    parser.parse(source, None)
 }
 
 fn collect_rust_entities(

@@ -1,11 +1,13 @@
 use std::{collections::BTreeMap, path::Path};
 
-use arborist::{analyze_source, FunctionMetrics, Language as ArboristLanguage};
+use ntreesitter_runtime::Node;
 
 use crate::{
     fidelity::{rust_scope_map, RustScopeMap, Scope},
     language::Language,
     stats::Report,
+    syntax_tree::parse_tree,
+    LanguageType,
 };
 
 /// Cyclomatic complexity information for a single Rust function or method.
@@ -79,12 +81,15 @@ impl RustComplexityReport {
         self.functions.is_empty()
     }
 
-    fn from_metrics(
+    fn from_tree(
         path: &Path,
         scope_map: &RustScopeMap,
-        functions: &[FunctionMetrics],
+        root: Node<'_>,
+        source: &[u8],
     ) -> Option<Self> {
         let mut report = Self::default();
+        let mut functions = Vec::new();
+        collect_rust_functions(root, source, &mut functions);
 
         for function in functions {
             let scope = scope_map.scope_for_span(function.start_line, function.end_line);
@@ -94,7 +99,7 @@ impl RustComplexityReport {
                 .or_default()
                 .record(function.cyclomatic);
             report.functions.push(FunctionComplexity {
-                name: function.name.clone(),
+                name: function.name,
                 path: path.to_path_buf(),
                 scope,
                 start_line: function.start_line,
@@ -129,14 +134,72 @@ impl RustComplexityReport {
     }
 }
 
+struct RustFunctionMetric {
+    name: String,
+    start_line: usize,
+    end_line: usize,
+    cyclomatic: u64,
+}
+
+fn collect_rust_functions(
+    node: Node<'_>,
+    source: &[u8],
+    functions: &mut Vec<RustFunctionMetric>,
+) {
+    if node.kind() == "function_item" {
+        if let Some(name) = node
+            .child_by_field_name("name")
+            .and_then(|name| name.utf8_text(source).ok())
+        {
+            functions.push(RustFunctionMetric {
+                name: name.to_owned(),
+                start_line: node.start_position().row + 1,
+                end_line: node.end_position().row + 1,
+                cyclomatic: rust_cyclomatic(node),
+            });
+            return;
+        }
+    }
+
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        collect_rust_functions(child, source, functions);
+    }
+}
+
+fn rust_cyclomatic(function: Node<'_>) -> u64 {
+    let mut complexity = 1;
+    count_rust_decisions(function, &mut complexity);
+    complexity
+}
+
+fn count_rust_decisions(node: Node<'_>, complexity: &mut u64) {
+    if matches!(
+        node.kind(),
+        "if_expression"
+            | "for_expression"
+            | "while_expression"
+            | "loop_expression"
+            | "match_arm"
+            | "&&"
+            | "||"
+    ) {
+        *complexity += 1;
+    }
+
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        count_rust_decisions(child, complexity);
+    }
+}
+
 /// Analyze a Rust source file for cyclomatic complexity.
 #[must_use]
 pub fn analyze_rust_complexity(path: &Path, source: &[u8]) -> Option<RustComplexityReport> {
-    let source = String::from_utf8_lossy(source);
-    let scope_map = rust_scope_map(path, source.as_bytes())?;
-    let arborist_report = analyze_source(&source, ArboristLanguage::Rust).ok()?;
+    let scope_map = rust_scope_map(path, source)?;
+    let tree = parse_tree(LanguageType::Rust, source)?;
 
-    RustComplexityReport::from_metrics(path, &scope_map, &arborist_report.functions)
+    RustComplexityReport::from_tree(path, &scope_map, tree.root_node(), source)
 }
 
 /// Aggregate complexity from the reports contained in a language.

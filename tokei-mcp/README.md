@@ -23,12 +23,15 @@ cargo run --manifest-path tokei-mcp/Cargo.toml -- install --claude
 
 ## Available Tools
 
-- `tokei_languages`
-- `tokei_analyze`
-- `tokei_summary`
-- `tokei_discovery`
-- `tokei_refactor`
-- `tokei_porting`
+- `tokei_languages` — list supported languages and their file extensions
+- `tokei_analyze` — required first step; returns `analysisId` for the view tools
+- `tokei_quick` — one-shot analyze + summary with sensible defaults (no `analysisId` round-trip)
+- `tokei_summary` — headline numbers (top languages, top files, entity totals)
+- `tokei_discovery` — codebase shape: directory tree with test distribution
+- `tokei_refactor` — hotspot report: complex functions, duplicate groups, large files
+- `tokei_porting` — stable snapshot for before/after comparison
+
+`tokei_analyze` defaults to `fidelity: "tests"` so test and production code are separated by default. Pass `fidelity: "semantic"` for finer classification, or override with any valid mode. `cwd` is required — pass an absolute path to the repo root.
 
 ## Example
 
