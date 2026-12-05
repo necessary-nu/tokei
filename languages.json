@@ -1341,7 +1341,7 @@
       "nested": true,
       "quotes": [["\\\"", "\\\""], ["'", "'"]],
       "verbatim_quotes": [["\\\"\\\"\\\"", "\\\"\\\"\\\""], ["`", "`"]],
-      "extensions": ["e","exw"]
+      "extensions": ["exw"]
     },
     "Php": {
       "name": "PHP",

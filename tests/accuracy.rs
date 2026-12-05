@@ -88,7 +88,7 @@ mod config {
 
 // [spec:tokei:def:build.codegen]
 // [spec:tokei:def:build.codegen/test]
-// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests/test]
+// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests+1/test]
 // [spec:tokei:def:registry.code-stats/test]
 // [spec:tokei:def:registry.language-and-report/test]
 // [spec:tokei:req:registry.path-detection/test]

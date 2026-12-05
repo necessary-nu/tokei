@@ -292,7 +292,7 @@ fn classify_semantic_line(
             LanguageType::JavaScript | LanguageType::TypeScript | LanguageType::Tsx => {
                 js_like_semantic_kind(language, node, source)
             }
-            LanguageType::Python => python_semantic_kind(node, source),
+            LanguageType::Python => python_semantic_kind(node),
             LanguageType::Styx => styx_semantic_kind(node),
             _ => None,
         };
@@ -434,7 +434,7 @@ fn js_like_is_module_scope(node: Node<'_>, language: LanguageType) -> bool {
 }
 
 // [spec:tokei:sem:fidelity.semantic-classification]
-fn python_semantic_kind(node: Node<'_>, source: &[u8]) -> Option<SemanticKind> {
+fn python_semantic_kind(node: Node<'_>) -> Option<SemanticKind> {
     match node.kind() {
         "import_statement" | "import_from_statement" | "future_import_statement" => {
             Some(SemanticKind::Imports)
@@ -458,9 +458,7 @@ fn python_semantic_kind(node: Node<'_>, source: &[u8]) -> Option<SemanticKind> {
         | "pass_statement"
         | "assert_statement" => Some(SemanticKind::Executable),
         "decorator" => Some(SemanticKind::Misc),
-        "decorated_definition" => node
-            .named_child(0)
-            .and_then(|child| python_semantic_kind(child, source)),
+        "decorated_definition" => node.named_child(0).and_then(python_semantic_kind),
         _ => None,
     }
 }

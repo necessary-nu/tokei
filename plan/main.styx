@@ -33,6 +33,29 @@ children (
                     }
                 )
             }
+
+            {
+                id build.workspace-hygiene
+                title "Cargo workspace unification, hygiene, build.rs sort, and check gates"
+                kind @chore
+                deps (build.codegen)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T13:58:41.866119Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:01:01.012656Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
         )
     }
 
@@ -102,6 +125,25 @@ children (
                     analysis.rust-checks
                 )
             }
+
+            {
+                id core.parser-registry-fixes
+                title "Fix registry merges, Jupyter, Rust docs, fs walker, and Styx split"
+                kind @fix
+                deps (
+                    build.workspace-hygiene
+                    core.registry
+                    core.parser
+                    core.walk
+                )
+            }
+
+            {
+                id core.test-backfill
+                title "Backfill unit tests for untested registry and walk rules plus Styx edges"
+                kind @test
+                deps (core.parser-registry-fixes)
+            }
         )
     }
 
@@ -168,6 +210,20 @@ children (
                 }
                 deps (analysis.syntax-tree analysis.fidelity)
             }
+
+            {
+                id analysis.scope-dedup-fixes
+                title "Fix Rust AST test-scope false positives and deduplicate helpers"
+                kind @fix
+                deps (build.workspace-hygiene analysis.fidelity analysis.entities)
+            }
+
+            {
+                id analysis.test-hardening
+                title "Harden fidelity, entities, rust-checks, and syntax-tree edge tests"
+                kind @test
+                deps (analysis.scope-dedup-fixes)
+            }
         )
     }
 
@@ -212,6 +268,25 @@ children (
                 }
                 deps (output.machine)
             }
+
+            {
+                id output.cli-table-and-io-fixes
+                title "Fix CLI embedded table double-counting, input.rs, classify, and lang_badge"
+                kind @fix
+                deps (
+                    core.parser-registry-fixes
+                    analysis.scope-dedup-fixes
+                    output.machine
+                    output.cli
+                )
+            }
+
+            {
+                id output.test-backfill
+                title "Backfill CLI and output tests for untested rules and table edges"
+                kind @test
+                deps (output.cli-table-and-io-fixes)
+            }
         )
     }
 
@@ -249,6 +324,20 @@ children (
                     main ([spec:tokei:req:mcp-install] [spec:tokei:req:mcp-install.claude] [spec:tokei:req:mcp-install.codex])
                 }
                 deps (mcp.server)
+            }
+
+            {
+                id mcp.tools-split-and-fixes
+                title "Split tokei-mcp tools.rs, fix MCP bugs, and add install.rs seams"
+                kind @fix
+                deps (output.cli-table-and-io-fixes mcp.server mcp.install)
+            }
+
+            {
+                id mcp.test-backfill
+                title "Backfill MCP languages, install, and validation e2e tests"
+                kind @test
+                deps (mcp.tools-split-and-fixes)
             }
         )
     }

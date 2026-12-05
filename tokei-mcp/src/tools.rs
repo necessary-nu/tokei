@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use rust_mcp_sdk::schema::{CallToolResult, ContentBlock, Tool, ToolInputSchema};
 use serde_json::{Map, Value, json};
-use tokio::sync::Mutex;
 use tokei::{
     AnalysisOptions, Config, DuplicationConfig, FidelityDepth, FidelityMode, LanguageType,
     Languages, MachineOutput, PathTree, Scope, analyze_rust_duplication,
 };
+use tokio::sync::Mutex;
 
 use crate::error::{AppError, AppResult};
 use crate::state::{AnalysisErrors, AnalysisRecord, AnalysisSections, AppState, SectionStatus};
@@ -216,7 +216,11 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
     let cwd = arguments
         .get("cwd")
         .and_then(Value::as_str)
-        .ok_or_else(|| AppError::invalid_params("cwd is required: pass an absolute path to the repository root"))?;
+        .ok_or_else(|| {
+            AppError::invalid_params(
+                "cwd is required: pass an absolute path to the repository root",
+            )
+        })?;
     let cwd = PathBuf::from(cwd);
     if !cwd.is_absolute() {
         return Err(AppError::invalid_params(format!(
@@ -315,7 +319,10 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
 
     let types = parse_string_list(arguments, "types")
         .into_iter()
-        .map(|name| name.parse::<LanguageType>().map_err(AppError::invalid_params))
+        .map(|name| {
+            name.parse::<LanguageType>()
+                .map_err(AppError::invalid_params)
+        })
         .collect::<Result<Vec<_>, _>>()?;
 
     let config = Config {
@@ -362,9 +369,9 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
 
     let errors = AnalysisErrors {
         warnings: duplication
-        .as_ref()
-        .map(|report| report.warnings.clone())
-        .unwrap_or_default(),
+            .as_ref()
+            .map(|report| report.warnings.clone())
+            .unwrap_or_default(),
     };
     let output = MachineOutput::from_languages(
         &languages,
@@ -461,7 +468,11 @@ async fn tokei_quick(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResul
     // Compose analyze + summary. Inject sensible defaults for the "give me the numbers" case.
     let mut analyze_args = match arguments {
         Value::Object(map) => map.clone(),
-        _ => return Err(AppError::invalid_params("tokei_quick arguments must be an object")),
+        _ => {
+            return Err(AppError::invalid_params(
+                "tokei_quick arguments must be an object",
+            ));
+        }
     };
     // Forwarded as-is: cwd, paths, exclude, types.
     // Strip fields that don't apply to analyze.
@@ -631,8 +642,14 @@ async fn tokei_refactor(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRe
     let state = state.lock().await;
     let record = lookup_analysis(&state, analysis_id)?;
     let largest_files = top_files(record, SortMetric::Code, limit);
-    let complexity = complexity_hotspots(record).into_iter().take(limit).collect::<Vec<_>>();
-    let duplicates = duplicate_hotspots(record).into_iter().take(limit).collect::<Vec<_>>();
+    let complexity = complexity_hotspots(record)
+        .into_iter()
+        .take(limit)
+        .collect::<Vec<_>>();
+    let duplicates = duplicate_hotspots(record)
+        .into_iter()
+        .take(limit)
+        .collect::<Vec<_>>();
     let test_footprint = build_directory_rollups(record, 3, limit, true);
     let mut missing_sections = Vec::new();
     if complexity.is_empty() {
@@ -809,9 +826,7 @@ fn parse_analysis_sections(arguments: &Value) -> AppResult<Vec<AnalyzeSection>> 
 
     for item in items {
         let Some(name) = item.as_str() else {
-            return Err(AppError::invalid_params(
-                "sections entries must be strings",
-            ));
+            return Err(AppError::invalid_params("sections entries must be strings"));
         };
         let section = match name {
             "languages" => AnalyzeSection::Languages,
@@ -840,7 +855,9 @@ fn parse_sort(arguments: &Value) -> AppResult<SortMetric> {
         Some("comments") => Ok(SortMetric::Comments),
         Some("blanks") => Ok(SortMetric::Blanks),
         Some("code") | None => Ok(SortMetric::Code),
-        Some(other) => Err(AppError::invalid_params(format!("unsupported sortBy: {other}"))),
+        Some(other) => Err(AppError::invalid_params(format!(
+            "unsupported sortBy: {other}"
+        ))),
     }
 }
 
@@ -866,7 +883,10 @@ fn build_analysis_payload(
 }
 
 // [spec:tokei:req:mcp.analyze.output]
-fn build_partial_analysis(record: &AnalysisRecord, sections: &[AnalyzeSection]) -> AppResult<Value> {
+fn build_partial_analysis(
+    record: &AnalysisRecord,
+    sections: &[AnalyzeSection],
+) -> AppResult<Value> {
     let analysis = present_analysis(record)?;
     let mut partial = Map::new();
     let object = analysis
@@ -1051,11 +1071,13 @@ fn build_directory_rollups(
     for file in file_records(record) {
         let parents = parent_directories(&file.path, max_depth);
         for (directory, depth) in parents {
-            let entry = directories.entry(directory.clone()).or_insert_with(|| DirectoryRollup {
-                path: directory.clone(),
-                depth,
-                ..DirectoryRollup::default()
-            });
+            let entry = directories
+                .entry(directory.clone())
+                .or_insert_with(|| DirectoryRollup {
+                    path: directory.clone(),
+                    depth,
+                    ..DirectoryRollup::default()
+                });
             entry.files += 1;
             entry.lines += file.lines;
             entry.code += file.code;
@@ -1172,7 +1194,9 @@ fn entity_summary_value(report: &tokei::EntityReport) -> Value {
 }
 
 fn entity_report_from_value(value: Option<&Value>) -> Option<tokei::EntityReport> {
-    value.cloned().and_then(|value| serde_json::from_value(value).ok())
+    value
+        .cloned()
+        .and_then(|value| serde_json::from_value(value).ok())
 }
 
 // [spec:tokei:def:mcp.discovery]
@@ -1200,7 +1224,12 @@ fn sort_objects(items: &mut [Value], metric: SortMetric, tie_break_key: &str) {
     items.sort_by(|left, right| compare_objects(right, left, metric, tie_break_key));
 }
 
-fn compare_objects(left: &Value, right: &Value, metric: SortMetric, tie_break_key: &str) -> Ordering {
+fn compare_objects(
+    left: &Value,
+    right: &Value,
+    metric: SortMetric,
+    tie_break_key: &str,
+) -> Ordering {
     metric_value(left, metric)
         .cmp(&metric_value(right, metric))
         .then_with(|| {
@@ -1242,7 +1271,9 @@ fn parse_usize(arguments: &Value, key: &str) -> AppResult<Option<usize>> {
     match arguments.get(key) {
         Some(Value::Number(value)) => value
             .as_u64()
-            .ok_or_else(|| AppError::invalid_params(format!("{key} must be a non-negative integer")))
+            .ok_or_else(|| {
+                AppError::invalid_params(format!("{key} must be a non-negative integer"))
+            })
             .and_then(|value| {
                 value
                     .try_into()
@@ -1450,7 +1481,10 @@ mod tests {
     // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn parent_directories_root_file() {
-        assert_eq!(parent_directories("Cargo.toml", 3), vec![(".".to_owned(), 0)]);
+        assert_eq!(
+            parent_directories("Cargo.toml", 3),
+            vec![(".".to_owned(), 0)]
+        );
     }
 
     // [spec:tokei:def:mcp.discovery/test]

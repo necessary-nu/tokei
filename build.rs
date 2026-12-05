@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn error::Error>> {
 }
 
 // [spec:tokei:def:build.codegen]
-// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests]
+// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests+1]
 fn generate_languages(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
     let mut tera = tera::Tera::default();
 
@@ -46,7 +46,7 @@ fn generate_languages(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
 
         sort_prop!("quotes");
         sort_prop!("verbatim_quotes");
-        sort_prop!("multi_line");
+        sort_prop!("multi_line_comments");
     }
 
     let output_path = Path::new(&out_dir).join("language_type.rs");
@@ -59,7 +59,7 @@ fn generate_languages(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
     Ok(())
 }
 
-// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests]
+// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests+1]
 fn compare_json_str_len(a: &Value, b: &Value) -> cmp::Ordering {
     let a = a.as_array().expect("a as array");
     let b = b.as_array().expect("b as array");
@@ -82,7 +82,7 @@ fn generate_tests(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
     Ok(fs::write(Path::new(&out_dir).join("tests.rs"), string)?)
 }
 
-// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests]
+// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests+1]
 fn generate_tests_batch(
     src_dir: &str,
     test_module: Option<&str>,

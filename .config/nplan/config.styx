@@ -3,8 +3,12 @@ platforms (
         platform "rust"
         files (src/**/*.rs tests/*.rs tokei-mcp/src/**/*.rs tokei-mcp/tests/**/*.rs build.rs)
         checks {
+            format {
+                cmd "cargo fmt --all -- --check"
+                fix "cargo fmt --all"
+            }
             test {
-                cmd "cargo test --lib && cargo test --test accuracy --test fidelity --test entities --test output --test rust_checks && cargo test --manifest-path tokei-mcp/Cargo.toml"
+                cmd "cargo test --workspace --lib --bins --tests"
             }
         }
     }
@@ -12,6 +16,12 @@ platforms (
 
 commit {
     type-prefix "required"
+}
+
+quality {
+    test-footprint {
+        scope "crate"
+    }
 }
 
 adoption {

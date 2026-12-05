@@ -2,14 +2,14 @@ use std::{process, str::FromStr};
 
 use clap::{crate_description, value_parser, Arg, ArgAction, ArgMatches};
 use colored::Colorize;
-use tokei::{Config, FidelityDepth, FidelityMode, LanguageType, Sort};
+use tokei::{
+    Config, FidelityDepth, FidelityMode, LanguageType, Sort, BLANKS_COLUMN_WIDTH,
+    CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH,
+    PATH_COLUMN_WIDTH,
+};
 
 use crate::{
     cli_utils::{crate_version, parse_or_exit, NumberFormatStyle, TerminalDepth},
-    consts::{
-        BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, LANGUAGE_COLUMN_WIDTH,
-        LINES_COLUMN_WIDTH, PATH_COLUMN_WIDTH,
-    },
     input::Format,
 };
 

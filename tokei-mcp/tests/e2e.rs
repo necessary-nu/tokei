@@ -155,16 +155,33 @@ fn analyze_returns_cached_analysis_and_summary_rollups() {
     assert!(analysis["analysis"]["Complexity"]["Rust"]["functions"].is_array());
     assert!(analysis["analysis"]["Entities"]["Total"]["normalized"].is_object());
     assert!(analysis["analysis"]["Duplication"]["Rust"]["groups"].is_array());
-    assert_eq!(analysis["availableSections"]["complexity"]["present"].as_bool(), Some(true));
-    assert_eq!(analysis["availableSections"]["entities"]["present"].as_bool(), Some(true));
-    assert_eq!(analysis["availableSections"]["duplication"]["present"].as_bool(), Some(true));
-    assert_eq!(analysis["errors"]["warnings"].as_array().map(Vec::len), Some(0));
+    assert_eq!(
+        analysis["availableSections"]["complexity"]["present"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        analysis["availableSections"]["entities"]["present"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        analysis["availableSections"]["duplication"]["present"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        analysis["errors"]["warnings"].as_array().map(Vec::len),
+        Some(0)
+    );
     assert_eq!(analysis["options"]["detail"].as_str(), Some("full"));
-    assert_eq!(analysis["options"]["cwd"].as_str(), Some(tempdir.path().to_string_lossy().as_ref()));
+    assert_eq!(
+        analysis["options"]["cwd"].as_str(),
+        Some(tempdir.path().to_string_lossy().as_ref())
+    );
     assert!(
         analysis["analysis"]["Rust"]["reports"]
             .as_array()
-            .is_some_and(|reports| reports.iter().any(|report| report["name"].as_str() == Some("src/lib.rs")))
+            .is_some_and(|reports| reports
+                .iter()
+                .any(|report| report["name"].as_str() == Some("src/lib.rs")))
     );
     assert_eq!(
         analysis["analysis"]["Complexity"]["Rust"]["functions"][0]["path"]
@@ -209,11 +226,23 @@ fn analyze_returns_cached_analysis_and_summary_rollups() {
             .as_array()
             .is_some_and(|items| !items.is_empty())
     );
-    assert_eq!(summary["availableSections"]["complexity"]["present"].as_bool(), Some(true));
-    assert_eq!(summary["availableSections"]["entities"]["present"].as_bool(), Some(true));
-    assert_eq!(summary["errors"]["warnings"].as_array().map(Vec::len), Some(0));
     assert_eq!(
-        summary["topFiles"][0]["path"].as_str().unwrap_or_default().starts_with("src/"),
+        summary["availableSections"]["complexity"]["present"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        summary["availableSections"]["entities"]["present"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        summary["errors"]["warnings"].as_array().map(Vec::len),
+        Some(0)
+    );
+    assert_eq!(
+        summary["topFiles"][0]["path"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("src/"),
         true
     );
     assert_eq!(
@@ -284,7 +313,10 @@ fn summary_includes_fidelity_summary_and_missing_sections() {
         }),
     );
     let analysis_id = analysis["analysisId"].as_str().expect("analysis id");
-    assert_eq!(analysis["availableSections"]["fidelity"]["present"].as_bool(), Some(true));
+    assert_eq!(
+        analysis["availableSections"]["fidelity"]["present"].as_bool(),
+        Some(true)
+    );
     assert_eq!(analysis["analysis"]["Fidelity"]["Total"]["scopes"]["prod"]["kinds"]["declarations"]["children"].get("src").is_some(), true);
 
     let summary = client.call_tool(
@@ -293,13 +325,36 @@ fn summary_includes_fidelity_summary_and_missing_sections() {
             "analysisId": analysis_id
         }),
     );
-    assert_eq!(summary["availableSections"]["fidelity"]["present"].as_bool(), Some(true));
-    assert_eq!(summary["availableSections"]["complexity"]["present"].as_bool(), Some(false));
-    assert_eq!(summary["availableSections"]["entities"]["present"].as_bool(), Some(true));
-    assert_eq!(summary["availableSections"]["duplication"]["present"].as_bool(), Some(false));
-    assert!(summary["missingSections"].as_array().is_some_and(|items| items.iter().any(|item| item.as_str() == Some("complexity"))));
-    assert!(summary["missingSections"].as_array().is_some_and(|items| items.iter().any(|item| item.as_str() == Some("duplication"))));
-    assert_eq!(summary["fidelitySummary"]["mode"].as_str(), Some("semantic"));
+    assert_eq!(
+        summary["availableSections"]["fidelity"]["present"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        summary["availableSections"]["complexity"]["present"].as_bool(),
+        Some(false)
+    );
+    assert_eq!(
+        summary["availableSections"]["entities"]["present"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        summary["availableSections"]["duplication"]["present"].as_bool(),
+        Some(false)
+    );
+    assert!(
+        summary["missingSections"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item.as_str() == Some("complexity")))
+    );
+    assert!(summary["missingSections"].as_array().is_some_and(|items| {
+        items
+            .iter()
+            .any(|item| item.as_str() == Some("duplication"))
+    }));
+    assert_eq!(
+        summary["fidelitySummary"]["mode"].as_str(),
+        Some("semantic")
+    );
     assert_eq!(
         summary["fidelitySummary"]["scopes"]["prod"]["kinds"]["declarations"]["paths"]["children"]
             .get("src")
@@ -328,8 +383,14 @@ fn quick_returns_summary_without_intermediate_analysis_id() {
     // Defaults inject fidelity=tests and entities=true, so fidelity summary and entity totals should be present.
     assert!(quick["fidelitySummary"].is_object());
     assert!(quick["entitySummary"].is_object());
-    assert_eq!(quick["availableSections"]["fidelity"]["requested"].as_bool(), Some(true));
-    assert_eq!(quick["availableSections"]["entities"]["requested"].as_bool(), Some(true));
+    assert_eq!(
+        quick["availableSections"]["fidelity"]["requested"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        quick["availableSections"]["entities"]["requested"].as_bool(),
+        Some(true)
+    );
 }
 
 // [spec:tokei:req:mcp.analyze.validation/test]
@@ -373,7 +434,10 @@ fn scenario_tools_return_compact_agent_views() {
     let analysis_id = analysis["analysisId"].as_str().expect("analysis id");
     assert!(analysis.get("analysis").is_none());
     assert_eq!(analysis["options"]["detail"].as_str(), Some("compact"));
-    assert_eq!(analysis["errors"]["warnings"].as_array().map(Vec::len), Some(0));
+    assert_eq!(
+        analysis["errors"]["warnings"].as_array().map(Vec::len),
+        Some(0)
+    );
 
     let discovery = client.call_tool(
         "tokei_discovery",
@@ -388,17 +452,20 @@ fn scenario_tools_return_compact_agent_views() {
             .as_array()
             .is_some_and(|items| items.len() >= 3)
     );
-    assert!(
-        discovery["directories"]
-            .as_array()
-            .is_some_and(|items| items.iter().any(|item| item["path"].as_str() == Some("src")))
-    );
+    assert!(discovery["directories"].as_array().is_some_and(|items| {
+        items
+            .iter()
+            .any(|item| item["path"].as_str() == Some("src"))
+    }));
     assert!(
         discovery["entityTotals"]["normalized"]["functions"]
             .as_u64()
             .is_some_and(|count| count > 0)
     );
-    assert_eq!(discovery["errors"]["warnings"].as_array().map(Vec::len), Some(0));
+    assert_eq!(
+        discovery["errors"]["warnings"].as_array().map(Vec::len),
+        Some(0)
+    );
 
     let refactor = client.call_tool(
         "tokei_refactor",
@@ -422,7 +489,10 @@ fn scenario_tools_return_compact_agent_views() {
             .as_array()
             .is_some_and(|items| !items.is_empty())
     );
-    assert_eq!(refactor["errors"]["warnings"].as_array().map(Vec::len), Some(0));
+    assert_eq!(
+        refactor["errors"]["warnings"].as_array().map(Vec::len),
+        Some(0)
+    );
 
     let porting = client.call_tool(
         "tokei_porting",
@@ -447,7 +517,10 @@ fn scenario_tools_return_compact_agent_views() {
             .as_u64()
             .is_some_and(|count| count > 0)
     );
-    assert_eq!(porting["errors"]["warnings"].as_array().map(Vec::len), Some(0));
+    assert_eq!(
+        porting["errors"]["warnings"].as_array().map(Vec::len),
+        Some(0)
+    );
 }
 
 // [spec:tokei:req:mcp.analyze.validation/test]
@@ -473,7 +546,10 @@ fn analyze_compact_sections_and_full_mode_validation_work() {
     assert!(compact["analysis"]["Rust"].is_object());
     assert!(compact["analysis"]["Complexity"]["Rust"]["functions"].is_array());
     assert!(compact["analysis"].get("Entities").is_none());
-    assert_eq!(compact["errors"]["warnings"].as_array().map(Vec::len), Some(0));
+    assert_eq!(
+        compact["errors"]["warnings"].as_array().map(Vec::len),
+        Some(0)
+    );
 
     let error = client.call_tool_error(
         "tokei_analyze",

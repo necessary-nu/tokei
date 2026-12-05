@@ -151,11 +151,7 @@ struct RustFunctionMetric {
 }
 
 // [spec:tokei:req:rust-checks.complexity-scoring]
-fn collect_rust_functions(
-    node: Node<'_>,
-    source: &[u8],
-    functions: &mut Vec<RustFunctionMetric>,
-) {
+fn collect_rust_functions(node: Node<'_>, source: &[u8], functions: &mut Vec<RustFunctionMetric>) {
     if node.kind() == "function_item" {
         if let Some(name) = node
             .child_by_field_name("name")

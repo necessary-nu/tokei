@@ -3,24 +3,17 @@ extern crate log;
 
 mod cli;
 mod cli_utils;
-mod consts;
 mod input;
 
 use std::{error::Error, io, process};
 
 use tokei::{
     analyze_rust_duplication, AnalysisOptions, Config, DuplicationConfig, LanguageType, Languages,
+    BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, FALLBACK_ROW_LEN,
+    LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH, PATH_COLUMN_WIDTH,
 };
 
-use crate::{
-    cli::Cli,
-    cli_utils::Printer,
-    consts::{
-        BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, FALLBACK_ROW_LEN,
-        LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH, PATH_COLUMN_WIDTH,
-    },
-    input::add_input,
-};
+use crate::{cli::Cli, cli_utils::Printer, input::add_input};
 
 // [spec:tokei:def:cli]
 fn main() -> Result<(), Box<dyn Error>> {
