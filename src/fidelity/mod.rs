@@ -12,6 +12,7 @@ mod ntreesitter;
 pub(crate) use self::ntreesitter::{classify_report, rust_scope_map, RustScopeMap};
 
 #[derive(Clone, Copy, Debug)]
+// [spec:tokei:def:fidelity]
 pub(crate) struct CodeLineMetric {
     pub(crate) line_index: usize,
     pub(crate) first_code_byte: usize,
@@ -20,6 +21,7 @@ pub(crate) struct CodeLineMetric {
 /// The fidelity mode used for AST-aware reporting.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
+// [spec:tokei:def:fidelity]
 pub enum FidelityMode {
     /// Distinguish production and test code.
     Tests,
@@ -50,6 +52,7 @@ impl FromStr for FidelityMode {
 
 /// The maximum path depth to render for fidelity trees.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+// [spec:tokei:def:fidelity]
 pub enum FidelityDepth {
     /// Limit rendered path segments to the given number of components.
     Levels(usize),
@@ -80,6 +83,7 @@ impl FromStr for FidelityDepth {
 /// The scope a line of code belongs to.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
+// [spec:tokei:def:fidelity]
 pub enum Scope {
     /// Production code.
     Prod,
@@ -99,6 +103,7 @@ impl fmt::Display for Scope {
 /// The coarse semantic bucket a line of code belongs to.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
+// [spec:tokei:def:fidelity]
 pub enum SemanticKind {
     /// Import and include-like lines.
     Imports,
@@ -124,6 +129,7 @@ impl fmt::Display for SemanticKind {
 /// A fidelity tree for a file, language, or total aggregate.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:fidelity]
 pub struct FidelityTree {
     /// The fidelity mode represented by this tree.
     pub mode: FidelityMode,
@@ -155,6 +161,7 @@ impl FidelityTree {
     }
 
     /// Merge another fidelity tree into this one.
+    // [spec:tokei:req:fidelity.aggregation]
     pub fn merge(&mut self, other: &Self) {
         if self.mode != other.mode {
             return;
@@ -167,6 +174,7 @@ impl FidelityTree {
 
     /// Clone the tree with path nodes truncated to the configured depth.
     #[must_use]
+    // [spec:tokei:req:fidelity.path-truncation]
     pub fn truncate_paths(&self, depth: FidelityDepth) -> Self {
         let mut tree = self.clone();
 
@@ -177,6 +185,7 @@ impl FidelityTree {
         tree
     }
 
+    // [spec:tokei:req:fidelity.legacy-invariance]
     pub(crate) fn from_counts(
         path: &Path,
         mode: FidelityMode,
@@ -232,6 +241,7 @@ impl Default for FidelityTree {
 /// The subtree for a single scope.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:fidelity]
 pub struct ScopeTree {
     /// Covered code lines in the scope.
     pub code: usize,
@@ -244,6 +254,7 @@ pub struct ScopeTree {
 }
 
 impl ScopeTree {
+    // [spec:tokei:req:fidelity.aggregation]
     fn merge(&mut self, other: &Self) {
         self.code += other.code;
 
@@ -256,6 +267,7 @@ impl ScopeTree {
         }
     }
 
+    // [spec:tokei:req:fidelity.path-truncation]
     fn truncate_paths(&mut self, depth: FidelityDepth, mode: FidelityMode) {
         match mode {
             FidelityMode::Tests => {
@@ -275,6 +287,7 @@ impl ScopeTree {
 /// A path tree that aggregates covered code by path segment.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:fidelity]
 pub struct PathTree {
     /// Covered code lines for this subtree.
     pub code: usize,
@@ -284,6 +297,7 @@ pub struct PathTree {
 }
 
 impl PathTree {
+    // [spec:tokei:req:fidelity.path-truncation]
     fn add_path(&mut self, path: &Path, count: usize) {
         self.code += count;
 
@@ -299,6 +313,7 @@ impl PathTree {
         }
     }
 
+    // [spec:tokei:req:fidelity.aggregation]
     fn merge(&mut self, other: &Self) {
         self.code += other.code;
 
@@ -307,6 +322,7 @@ impl PathTree {
         }
     }
 
+    // [spec:tokei:req:fidelity.path-truncation]
     fn truncate(&mut self, depth: FidelityDepth) {
         match depth {
             FidelityDepth::File => {
@@ -326,12 +342,14 @@ impl PathTree {
 
 /// Aggregate fidelity from the reports contained in a language.
 #[must_use]
+// [spec:tokei:req:fidelity.aggregation]
 pub fn aggregate_language_fidelity(language: &Language) -> Option<FidelityTree> {
     aggregate_report_fidelity(language.reports.iter())
 }
 
 /// Aggregate fidelity from an iterator of reports.
 #[must_use]
+// [spec:tokei:req:fidelity.aggregation]
 pub fn aggregate_report_fidelity<'a, I>(reports: I) -> Option<FidelityTree>
 where
     I: IntoIterator<Item = &'a Report>,

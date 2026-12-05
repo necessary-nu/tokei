@@ -1,0 +1,14 @@
+specs (
+    {
+        name tokei
+        include (docs/spec/**/*.md)
+        impls (
+            {
+                name main
+                languages (@rust)
+                include (src/**/*.rs tests/*.rs tokei-mcp/src/**/*.rs tokei-mcp/tests/**/*.rs build.rs)
+                exclude (target/** tokei-mcp/target/** fuzz/** tests/data/** tests/embedding/** tests/fidelity/** tokei/** src/language/language_type.tera.rs)
+            }
+        )
+    }
+)

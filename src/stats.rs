@@ -8,6 +8,7 @@ use crate::LanguageType;
 use std::{collections::BTreeMap, fmt, ops, path::PathBuf};
 
 /// A struct representing stats about a single blob of code.
+// [spec:tokei:def:registry.code-stats]
 #[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
 #[non_exhaustive]
 pub struct CodeStats {
@@ -29,6 +30,7 @@ impl CodeStats {
     }
 
     /// Get the total lines in a blob of code.
+    // [spec:tokei:def:registry.code-stats]
     #[must_use]
     pub fn lines(&self) -> usize {
         self.blanks + self.code + self.comments
@@ -36,6 +38,7 @@ impl CodeStats {
 
     /// Creates a new `CodeStats` from an existing one with all of the child
     /// blobs merged.
+    // [spec:tokei:def:registry.code-stats]
     #[must_use]
     pub fn summarise(&self) -> Self {
         let mut summary = self.clone();
@@ -52,12 +55,14 @@ impl CodeStats {
     }
 }
 
+// [spec:tokei:def:registry.code-stats]
 impl ops::AddAssign for CodeStats {
     fn add_assign(&mut self, rhs: Self) {
         self.add_assign(&rhs);
     }
 }
 
+// [spec:tokei:def:registry.code-stats]
 impl ops::AddAssign<&'_ CodeStats> for CodeStats {
     fn add_assign(&mut self, rhs: &'_ CodeStats) {
         self.blanks += rhs.blanks;
@@ -71,6 +76,7 @@ impl ops::AddAssign<&'_ CodeStats> for CodeStats {
 }
 
 /// A struct representing the statistics of a file.
+// [spec:tokei:def:registry.language-and-report]
 #[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Report {

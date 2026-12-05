@@ -19,6 +19,7 @@ use crate::stats::Report;
 /// ```
 ///
 /// [`Languages::get_statistics`]: struct.Languages.html#method.get_statistics
+// [spec:tokei:def:walk]
 #[derive(Debug, Default, Deserialize)]
 pub struct Config {
     /// Width of columns to be printed to the terminal. _This option is ignored
@@ -61,6 +62,7 @@ impl Config {
     /// `$base/.tokeirc`. `tokei.toml` takes precedence over `.tokeirc`
     /// as the latter is a hidden file on Unix and not an idiomatic
     /// filename on Windows.
+    // [spec:tokei:req:walk.config-precedence]
     fn get_config(base: PathBuf) -> Option<Self> {
         fs::read_to_string(base.join("tokei.toml"))
             .ok()
@@ -91,6 +93,7 @@ impl Config {
     // /// [[languages.Python]]
     // /// extensions = ["py3"]
     /// ```
+    // [spec:tokei:req:walk.config-precedence]
     pub fn from_config_files() -> Self {
         let conf_dir = etcetera::choose_base_strategy()
             .ok()

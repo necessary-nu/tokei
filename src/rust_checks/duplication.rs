@@ -14,6 +14,7 @@ use crate::{
 
 /// Configuration for Rust duplicate detection.
 #[derive(Clone, Copy, Debug, PartialEq)]
+// [spec:tokei:def:rust-checks.duplication-model]
 pub struct DuplicationConfig {
     /// Minimum similarity for near-duplicate groups.
     pub similarity_threshold: f64,
@@ -36,6 +37,7 @@ impl Default for DuplicationConfig {
 /// Scope bucket for a duplicate group.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
+// [spec:tokei:def:rust-checks.duplication-model]
 pub enum DuplicateScope {
     /// All members are production code.
     Prod,
@@ -58,6 +60,7 @@ impl fmt::Display for DuplicateScope {
 /// Duplicate group kind.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
+// [spec:tokei:def:rust-checks.duplication-model]
 pub enum DuplicateKind {
     /// Exact duplicate group.
     Exact,
@@ -77,6 +80,7 @@ impl fmt::Display for DuplicateKind {
 /// A single member in a duplicate group.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:rust-checks.duplication-model]
 pub struct DuplicateMember {
     /// Member name.
     pub name: String,
@@ -93,6 +97,7 @@ pub struct DuplicateMember {
 /// A duplicate or near-duplicate code group.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:rust-checks.duplication-model]
 pub struct DuplicateGroup {
     /// Duplicate group kind.
     pub kind: DuplicateKind,
@@ -110,6 +115,7 @@ pub struct DuplicateGroup {
 /// Summary statistics for a duplicate scope bucket.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:rust-checks.duplication-model]
 pub struct DuplicationSummary {
     /// Total duplicate groups in the bucket.
     pub groups: usize,
@@ -126,6 +132,7 @@ pub struct DuplicationSummary {
 /// Rust duplication analysis output.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:rust-checks.duplication-model]
 pub struct DuplicationReport {
     /// Per-scope summary statistics.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -141,6 +148,7 @@ pub struct DuplicationReport {
 impl DuplicationReport {
     /// Returns whether the report contains any duplicate groups.
     #[must_use]
+    // [spec:tokei:def:rust-checks.duplication-model]
     pub fn is_empty(&self) -> bool {
         self.groups.is_empty()
     }
@@ -148,6 +156,8 @@ impl DuplicationReport {
 
 /// Analyze duplicate and near-duplicate Rust code units for a language bucket.
 #[must_use]
+// [spec:tokei:req:rust-checks.duplication-grouping]
+// [spec:tokei:sem:rust-checks.duplication-scoping]
 pub fn analyze_rust_duplication(
     language: &Language,
     config: DuplicationConfig,
@@ -244,6 +254,8 @@ pub fn analyze_rust_duplication(
     }
 }
 
+// [spec:tokei:req:rust-checks.duplication-grouping]
+// [spec:tokei:sem:rust-checks.duplication-scoping]
 fn build_group(
     group: &CoreDuplicateGroup,
     kind: DuplicateKind,

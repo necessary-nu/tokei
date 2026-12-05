@@ -17,6 +17,8 @@ macro_rules! supported_formats {
         /// Supported serialization formats.
         ///
         /// To enable all formats compile with the `all` feature.
+        // [spec:tokei:def:cli]
+        // [spec:tokei:req:cli.serialization]
         #[cfg_attr(test, derive(strum_macros::EnumIter))]
         #[derive(Debug, Clone)]
         pub enum Format {
@@ -57,6 +59,7 @@ macro_rules! supported_formats {
                 ]
             }
 
+            // [spec:tokei:req:cli.serialization]
             pub fn parse(input: &str) -> Option<LanguageMap> {
                 if input.is_empty() {
                     return None
@@ -82,6 +85,7 @@ macro_rules! supported_formats {
                 None
             }
 
+            // [spec:tokei:req:cli.serialization]
             pub fn print(
                 &self,
                 languages: &Languages,
@@ -102,6 +106,7 @@ macro_rules! supported_formats {
             }
         }
 
+        // [spec:tokei:req:cli.serialization]
         impl FromStr for Format {
             type Err = String;
 
@@ -155,6 +160,7 @@ supported_formats!(
         serde_yaml::to_string,
 );
 
+// [spec:tokei:req:cli.serialization]
 pub fn add_input(input: &str, languages: &mut Languages) -> bool {
     use std::fs::File;
     use std::io::Read;
@@ -204,6 +210,7 @@ mod tests {
 
     use std::path::Path;
 
+    // [spec:tokei:req:cli.serialization/test]
     #[test]
     fn formatting_print_matches_parse() {
         // Get language results from sample dir

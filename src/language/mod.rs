@@ -10,6 +10,7 @@ pub use self::{language_type::*, languages::Languages};
 use crate::{sort::Sort, stats::Report};
 
 /// A struct representing statistics about a single Language.
+// [spec:tokei:def:registry.language-and-report]
 #[derive(Clone, Debug, Deserialize, Default, PartialEq, Serialize)]
 pub struct Language {
     /// The total number of blank lines.
@@ -47,6 +48,7 @@ impl Language {
 
     /// Add a `Report` to the Language. This will not update the totals in the
     /// Language struct.
+    // [spec:tokei:def:registry.language-and-report]
     pub fn add_report(&mut self, report: Report) {
         for (lang, stats) in &report.stats.blobs {
             let mut new_report = Report::new(report.name.clone());
@@ -59,6 +61,7 @@ impl Language {
     }
 
     /// Marks this language as possibly not reflecting correct stats.
+    // [spec:tokei:req:registry.inaccurate-tracking]
     #[inline]
     pub fn mark_inaccurate(&mut self) {
         self.inaccurate = true;
@@ -68,6 +71,7 @@ impl Language {
     /// of the language that doesn't contain any children. It will count
     /// non-blank lines in child languages as code unless the child language is
     /// considered "literate" then it will be counted as comments.
+    // [spec:tokei:def:registry.language-and-report]
     #[must_use]
     pub fn summarise(&self) -> Language {
         let mut summary = self.clone();
@@ -100,6 +104,7 @@ impl Language {
     ///
     /// assert_eq!(10, language.lines());
     /// ```
+    // [spec:tokei:def:registry.language-and-report]
     pub fn total(&mut self) {
         let mut blanks = 0;
         let mut code = 0;
@@ -125,6 +130,7 @@ impl Language {
     ///
     /// assert!(rust.is_empty());
     /// ```
+    // [spec:tokei:def:registry.language-and-report]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.code == 0 && self.comments == 0 && self.blanks == 0 && self.children.is_empty()
@@ -147,6 +153,7 @@ impl Language {
     /// language.sort_by(Sort::Code);
     /// assert_eq!(8, language.reports[0].stats.code);
     /// ```
+    // [spec:tokei:sem:registry.sort-reports]
     pub fn sort_by(&mut self, category: Sort) {
         match category {
             Sort::Blanks => self
@@ -164,6 +171,7 @@ impl Language {
     }
 }
 
+// [spec:tokei:req:registry.inaccurate-tracking]
 impl AddAssign for Language {
     fn add_assign(&mut self, mut rhs: Self) {
         self.comments += rhs.comments;

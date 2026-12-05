@@ -12,6 +12,7 @@ use crate::{
 
 const IGNORE_FILE: &str = ".tokeignore";
 
+// [spec:tokei:def:walk]
 pub fn get_all_files<A: AsRef<Path>>(
     paths: &[A],
     ignored_directories: &[&str],
@@ -21,6 +22,8 @@ pub fn get_all_files<A: AsRef<Path>>(
     get_all_files_inner(paths, ignored_directories, languages, config, None);
 }
 
+// [spec:tokei:def:walk]
+// [spec:tokei:def:walk.sort-and-analysis-options]
 pub fn get_all_files_with_analysis<A: AsRef<Path>>(
     paths: &[A],
     ignored_directories: &[&str],
@@ -37,6 +40,8 @@ pub fn get_all_files_with_analysis<A: AsRef<Path>>(
     );
 }
 
+// [spec:tokei:def:walk]
+// [spec:tokei:req:walk.traversal-and-ignore]
 fn get_all_files_inner<A: AsRef<Path>>(
     paths: &[A],
     ignored_directories: &[&str],
@@ -112,6 +117,8 @@ fn get_all_files_inner<A: AsRef<Path>>(
         })
     });
 
+    // [spec:tokei:req:walk.filter-and-callback]
+    // [spec:tokei:req:registry.path-detection]
     let rx_iter = rx
         .into_iter()
         .par_bridge()
@@ -127,12 +134,14 @@ fn get_all_files_inner<A: AsRef<Path>>(
         let entry = lock.entry(language).or_insert_with(Language::new);
         match result {
             Ok(stats) => {
+                // [spec:tokei:req:walk.filter-and-callback]
                 let func = config.for_each_fn;
                 if let Some(f) = func {
                     f(language, stats.clone())
                 };
                 entry.add_report(stats)
             }
+            // [spec:tokei:req:registry.inaccurate-tracking]
             Err((error, path)) => {
                 entry.mark_inaccurate();
                 error!("Error reading {}:\n{}", path.display(), error);
@@ -140,6 +149,7 @@ fn get_all_files_inner<A: AsRef<Path>>(
         }
     };
 
+    // [spec:tokei:req:walk.filter-and-callback]
     if let Some(types) = config.types.as_deref() {
         rx_iter.filter(|(_, l)| types.contains(l)).for_each(process)
     } else {
@@ -147,10 +157,12 @@ fn get_all_files_inner<A: AsRef<Path>>(
     }
 }
 
+// [spec:tokei:req:registry.path-detection]
 pub(crate) fn get_extension(path: &Path) -> Option<String> {
     path.extension().map(|e| e.to_string_lossy().to_lowercase())
 }
 
+// [spec:tokei:req:registry.path-detection]
 pub(crate) fn get_filename(path: &Path) -> Option<String> {
     path.file_name().map(|e| e.to_string_lossy().to_lowercase())
 }
@@ -172,6 +184,8 @@ mod tests {
     const IGNORE_PATTERN: &str = "*.rs";
     const LANGUAGE: &LanguageType = &LanguageType::Rust;
 
+    // [spec:tokei:def:walk/test]
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn ignore_directory_with_extension() {
         let mut languages = Languages::new();
@@ -190,6 +204,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_none());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn hidden() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -219,6 +234,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_some());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_implies_dot() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -249,6 +265,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_some());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_implies_vcs_gitignore() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -281,6 +298,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_some());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_parent() {
         let parent_dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -315,6 +333,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_some());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_dot() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -345,6 +364,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_some());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_dot_still_vcs_gitignore() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -368,6 +388,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_none());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_dot_includes_custom_ignore() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -398,6 +419,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_some());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_vcs_gitignore() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -430,6 +452,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_some());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_vcs_gitignore_still_dot() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -451,6 +474,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_none());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn no_ignore_vcs_gitexclude() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");
@@ -483,6 +507,7 @@ mod tests {
         assert!(languages.get(LANGUAGE).is_some());
     }
 
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
     #[test]
     fn custom_ignore() {
         let dir = TempDir::new().expect("Couldn't create temp dir.");

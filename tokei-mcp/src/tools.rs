@@ -14,6 +14,7 @@ use tokei::{
 use crate::error::{AppError, AppResult};
 use crate::state::{AnalysisErrors, AnalysisRecord, AnalysisSections, AppState, SectionStatus};
 
+// [spec:tokei:def:mcp]
 pub fn mcp_tool_response(result: Value) -> CallToolResult {
     let text = serde_json::to_string_pretty(&result).unwrap_or_else(|_| "{}".to_owned());
     let structured = match result {
@@ -32,6 +33,7 @@ pub fn mcp_tool_response(result: Value) -> CallToolResult {
     }
 }
 
+// [spec:tokei:def:mcp]
 pub fn tool_descriptors() -> Vec<Tool> {
     vec![
         tool(
@@ -156,6 +158,8 @@ pub fn tool_descriptors() -> Vec<Tool> {
     ]
 }
 
+// [spec:tokei:def:mcp]
+// [spec:tokei:req:mcp.error]
 pub async fn handle_tool_call(
     state: Arc<Mutex<AppState>>,
     name: &str,
@@ -189,6 +193,7 @@ fn tool(name: &str, description: &str, input_schema: Value) -> Tool {
     }
 }
 
+// [spec:tokei:def:mcp.languages]
 fn tokei_languages(_arguments: &Value) -> AppResult<Value> {
     let languages = LanguageType::list()
         .into_iter()
@@ -205,6 +210,8 @@ fn tokei_languages(_arguments: &Value) -> AppResult<Value> {
     }))
 }
 
+// [spec:tokei:req:mcp.analyze.validation]
+// [spec:tokei:req:mcp.analyze.execution]
 async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResult<Value> {
     let cwd = arguments
         .get("cwd")
@@ -449,6 +456,7 @@ async fn tokei_analyze(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
     Ok(Value::Object(response))
 }
 
+// [spec:tokei:sem:mcp.quick]
 async fn tokei_quick(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResult<Value> {
     // Compose analyze + summary. Inject sensible defaults for the "give me the numbers" case.
     let mut analyze_args = match arguments {
@@ -477,6 +485,7 @@ async fn tokei_quick(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResul
     tokei_summary(state, &Value::Object(summary_args)).await
 }
 
+// [spec:tokei:req:mcp.summary]
 async fn tokei_summary(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResult<Value> {
     let analysis_id = required_analysis_id(arguments)?;
     let sort = parse_sort(arguments)?;
@@ -576,6 +585,7 @@ async fn tokei_summary(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRes
     }))
 }
 
+// [spec:tokei:def:mcp.discovery]
 async fn tokei_discovery(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResult<Value> {
     let analysis_id = required_analysis_id(arguments)?;
     let max_depth = parse_usize(arguments, "maxDepth")?.unwrap_or(3);
@@ -613,6 +623,7 @@ async fn tokei_discovery(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppR
     }))
 }
 
+// [spec:tokei:sem:mcp.refactor]
 async fn tokei_refactor(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResult<Value> {
     let analysis_id = required_analysis_id(arguments)?;
     let limit = parse_usize(arguments, "limit")?.unwrap_or(10);
@@ -651,6 +662,7 @@ async fn tokei_refactor(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppRe
     }))
 }
 
+// [spec:tokei:def:mcp.porting]
 async fn tokei_porting(state: Arc<Mutex<AppState>>, arguments: &Value) -> AppResult<Value> {
     let analysis_id = required_analysis_id(arguments)?;
     let max_depth = parse_usize(arguments, "maxDepth")?.unwrap_or(3);
@@ -774,6 +786,7 @@ fn required_analysis_id(arguments: &Value) -> AppResult<&str> {
         .ok_or_else(|| AppError::invalid_params("analysisId is required"))
 }
 
+// [spec:tokei:req:mcp.analyze.validation]
 fn parse_detail(arguments: &Value) -> AppResult<AnalyzeDetail> {
     match arguments.get("detail").and_then(Value::as_str) {
         Some("full") => Ok(AnalyzeDetail::Full),
@@ -784,6 +797,7 @@ fn parse_detail(arguments: &Value) -> AppResult<AnalyzeDetail> {
     }
 }
 
+// [spec:tokei:req:mcp.analyze.validation]
 fn parse_analysis_sections(arguments: &Value) -> AppResult<Vec<AnalyzeSection>> {
     let mut sections = Vec::new();
     let Some(items) = arguments.get("sections") else {
@@ -819,6 +833,7 @@ fn parse_analysis_sections(arguments: &Value) -> AppResult<Vec<AnalyzeSection>> 
     Ok(sections)
 }
 
+// [spec:tokei:req:mcp.summary]
 fn parse_sort(arguments: &Value) -> AppResult<SortMetric> {
     match arguments.get("sortBy").and_then(Value::as_str) {
         Some("lines") => Ok(SortMetric::Lines),
@@ -829,12 +844,15 @@ fn parse_sort(arguments: &Value) -> AppResult<SortMetric> {
     }
 }
 
+// [spec:tokei:def:mcp.state]
+// [spec:tokei:req:mcp.error]
 fn lookup_analysis<'a>(state: &'a AppState, analysis_id: &str) -> AppResult<&'a AnalysisRecord> {
     state
         .analysis(analysis_id)
         .ok_or_else(|| AppError::invalid_params(format!("unknown analysisId: {analysis_id}")))
 }
 
+// [spec:tokei:req:mcp.analyze.output]
 fn build_analysis_payload(
     record: &AnalysisRecord,
     detail: AnalyzeDetail,
@@ -847,6 +865,7 @@ fn build_analysis_payload(
     }
 }
 
+// [spec:tokei:req:mcp.analyze.output]
 fn build_partial_analysis(record: &AnalysisRecord, sections: &[AnalyzeSection]) -> AppResult<Value> {
     let analysis = present_analysis(record)?;
     let mut partial = Map::new();
@@ -938,6 +957,7 @@ fn top_files(record: &AnalysisRecord, sort: SortMetric, limit: usize) -> Vec<Val
     files
 }
 
+// [spec:tokei:def:mcp.discovery]
 fn test_locations(record: &AnalysisRecord, limit: usize) -> Vec<Value> {
     let mut files = file_records(record)
         .into_iter()
@@ -959,6 +979,7 @@ fn test_locations(record: &AnalysisRecord, limit: usize) -> Vec<Value> {
     files
 }
 
+// [spec:tokei:sem:mcp.refactor]
 fn complexity_hotspots(record: &AnalysisRecord) -> Vec<Value> {
     record
         .output
@@ -984,6 +1005,7 @@ fn complexity_hotspots(record: &AnalysisRecord) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+// [spec:tokei:sem:mcp.refactor]
 fn duplicate_hotspots(record: &AnalysisRecord) -> Vec<Value> {
     record
         .output
@@ -1017,6 +1039,7 @@ fn duplicate_hotspots(record: &AnalysisRecord) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+// [spec:tokei:def:mcp.discovery]
 fn build_directory_rollups(
     record: &AnalysisRecord,
     max_depth: usize,
@@ -1118,6 +1141,7 @@ fn file_records(record: &AnalysisRecord) -> Vec<FileRecord> {
         .collect()
 }
 
+// [spec:tokei:def:mcp.discovery]
 fn parent_directories(path: &str, max_depth: usize) -> Vec<(String, usize)> {
     let parts = path
         .split('/')
@@ -1151,6 +1175,7 @@ fn entity_report_from_value(value: Option<&Value>) -> Option<tokei::EntityReport
     value.cloned().and_then(|value| serde_json::from_value(value).ok())
 }
 
+// [spec:tokei:def:mcp.discovery]
 fn is_test_like_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     lower.contains("/tests/")
@@ -1170,6 +1195,7 @@ fn is_test_like_path(path: &str) -> bool {
             .is_some_and(|name| name.starts_with("test_"))
 }
 
+// [spec:tokei:sem:mcp.refactor]
 fn sort_objects(items: &mut [Value], metric: SortMetric, tie_break_key: &str) {
     items.sort_by(|left, right| compare_objects(right, left, metric, tie_break_key));
 }
@@ -1211,6 +1237,7 @@ fn parse_string_list(arguments: &Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+// [spec:tokei:req:mcp.analyze.validation]
 fn parse_usize(arguments: &Value, key: &str) -> AppResult<Option<usize>> {
     match arguments.get(key) {
         Some(Value::Number(value)) => value
@@ -1233,6 +1260,7 @@ fn bool_flag(arguments: &Value, key: &str) -> Option<bool> {
     arguments.get(key).and_then(Value::as_bool)
 }
 
+// [spec:tokei:req:mcp.analyze.execution]
 fn resolve_path(cwd: &Path, path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
@@ -1248,12 +1276,14 @@ fn format_fidelity_depth(depth: FidelityDepth) -> String {
     }
 }
 
+// [spec:tokei:def:mcp.discovery]
 fn display_path(path: &Path, cwd: &Path) -> String {
     path.strip_prefix(cwd)
         .map(|relative| relative.display().to_string())
         .unwrap_or_else(|_| path.display().to_string())
 }
 
+// [spec:tokei:req:mcp.analyze.output]
 fn present_analysis(record: &AnalysisRecord) -> AppResult<Value> {
     let mut value = serde_json::to_value(&record.output)?;
     relativize_value(&mut value, &record.cwd, None);
@@ -1263,6 +1293,7 @@ fn present_analysis(record: &AnalysisRecord) -> AppResult<Value> {
     Ok(value)
 }
 
+// [spec:tokei:req:mcp.analyze.output]
 fn relativize_value(value: &mut Value, cwd: &Path, parent_key: Option<&str>) {
     match value {
         Value::Object(object) => {
@@ -1321,6 +1352,7 @@ fn relativize_path_tree_value(value: &mut Value, cwd: &Path) {
     }
 }
 
+// [spec:tokei:req:mcp.analyze.output]
 fn strip_cwd_prefix(mut tree: PathTree, cwd: &Path) -> PathTree {
     let components = cwd
         .components()
@@ -1346,6 +1378,7 @@ fn is_absolute_path_string(value: &str) -> bool {
     Path::new(value).is_absolute()
 }
 
+// [spec:tokei:req:mcp.summary]
 fn build_fidelity_summary(fidelity: &tokei::FidelityOutput, cwd: &Path) -> Value {
     let total = &fidelity.totals;
     let scopes = total
@@ -1414,11 +1447,13 @@ fn errors_value(errors: &AnalysisErrors) -> Value {
 mod tests {
     use super::*;
 
+    // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn parent_directories_root_file() {
         assert_eq!(parent_directories("Cargo.toml", 3), vec![(".".to_owned(), 0)]);
     }
 
+    // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn parent_directories_nested() {
         assert_eq!(
@@ -1431,6 +1466,7 @@ mod tests {
         );
     }
 
+    // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn parent_directories_respects_max_depth() {
         assert_eq!(
@@ -1443,6 +1479,7 @@ mod tests {
         );
     }
 
+    // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn parent_directories_zero_depth_treated_as_one() {
         assert_eq!(
@@ -1451,6 +1488,7 @@ mod tests {
         );
     }
 
+    // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn is_test_like_path_matches_test_directories() {
         assert!(is_test_like_path("src/tests/helpers.rs"));
@@ -1458,6 +1496,7 @@ mod tests {
         assert!(is_test_like_path("packages/ui/__tests__/button.tsx"));
     }
 
+    // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn is_test_like_path_matches_suffixes() {
         assert!(is_test_like_path("src/foo_test.rs"));
@@ -1468,12 +1507,14 @@ mod tests {
         assert!(is_test_like_path("src/foo.spec.ts"));
     }
 
+    // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn is_test_like_path_matches_test_prefix() {
         assert!(is_test_like_path("src/test_foo.py"));
         assert!(is_test_like_path("pkg/sub/test_helpers.rs"));
     }
 
+    // [spec:tokei:def:mcp.discovery/test]
     #[test]
     fn is_test_like_path_rejects_non_tests() {
         assert!(!is_test_like_path("src/lib.rs"));
@@ -1481,6 +1522,7 @@ mod tests {
         assert!(!is_test_like_path("src/contest.rs"));
     }
 
+    // [spec:tokei:sem:mcp.refactor/test]
     #[test]
     fn sort_objects_sorts_by_metric_descending() {
         let mut items = vec![
@@ -1494,6 +1536,7 @@ mod tests {
         assert_eq!(items[2]["path"], "a");
     }
 
+    // [spec:tokei:sem:mcp.refactor/test]
     #[test]
     fn sort_objects_tie_break_by_key() {
         let mut items = vec![
@@ -1506,6 +1549,7 @@ mod tests {
         assert_eq!(items[1]["path"], "a");
     }
 
+    // [spec:tokei:sem:mcp.refactor/test]
     #[test]
     fn sort_objects_lines_falls_back_to_duplicated_lines() {
         let mut items = vec![

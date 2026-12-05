@@ -19,11 +19,13 @@ use crate::{
 /// directory.
 /// ([_List of
 /// Languages_](https://github.com/XAMPPRocky/tokei#supported-languages))
+// [spec:tokei:req:registry.languages-map-and-total]
 #[derive(Debug, Default, PartialEq)]
 pub struct Languages {
     inner: BTreeMap<LanguageType, Language>,
 }
 
+// [spec:tokei:req:registry.languages-map-and-total]
 impl serde::Serialize for Languages {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -33,6 +35,7 @@ impl serde::Serialize for Languages {
     }
 }
 
+// [spec:tokei:req:registry.languages-map-and-total]
 impl<'de> serde::Deserialize<'de> for Languages {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -45,6 +48,7 @@ impl<'de> serde::Deserialize<'de> for Languages {
 }
 
 impl Languages {
+    // [spec:tokei:req:registry.languages-map-and-total]
     fn from_previous(map: BTreeMap<LanguageType, Language>) -> Self {
         use std::collections::btree_map::Entry;
         let mut me = Self::new();
@@ -78,6 +82,7 @@ impl Languages {
     /// ```
     ///
     /// [`Language`]: struct.Language.html
+    // [spec:tokei:req:registry.languages-map-and-total]
     pub fn get_statistics<A: AsRef<Path>>(
         &mut self,
         paths: &[A],
@@ -90,6 +95,7 @@ impl Languages {
 
     /// Populates the `Languages` struct with statistics and optional fidelity
     /// trees for supported languages.
+    // [spec:tokei:req:registry.languages-map-and-total]
     pub fn get_statistics_with_fidelity<A: AsRef<Path>>(
         &mut self,
         paths: &[A],
@@ -111,6 +117,7 @@ impl Languages {
 
     /// Populates the `Languages` struct with statistics and the requested
     /// extended analyses.
+    // [spec:tokei:req:registry.languages-map-and-total]
     pub fn get_statistics_with_analysis<A: AsRef<Path>>(
         &mut self,
         paths: &[A],
@@ -135,6 +142,8 @@ impl Languages {
     }
 
     /// Summary of the Languages struct.
+    // [spec:tokei:req:registry.languages-map-and-total]
+    // [spec:tokei:req:registry.inaccurate-tracking]
     #[must_use]
     pub fn total(self: &Languages) -> Language {
         let mut total = Language::new();
@@ -177,6 +186,7 @@ impl<'a> IntoIterator for &'a mut Languages {
     }
 }
 
+// [spec:tokei:req:registry.languages-map-and-total]
 impl AddAssign<BTreeMap<LanguageType, Language>> for Languages {
     fn add_assign(&mut self, rhs: BTreeMap<LanguageType, Language>) {
         for (name, language) in rhs {

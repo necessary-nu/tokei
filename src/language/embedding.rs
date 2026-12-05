@@ -4,22 +4,32 @@ use crate::LanguageType;
 use once_cell::sync::Lazy;
 use regex::bytes::Regex;
 
+// [spec:tokei:req:parser.embed-html-blocks]
 pub static START_SCRIPT: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<script(?:.*type="(.*)")?.*?>"#).unwrap());
+// [spec:tokei:req:parser.embed-html-blocks]
 pub static END_SCRIPT: Lazy<Regex> = Lazy::new(|| Regex::new(r#"</script>"#).unwrap());
 
+// [spec:tokei:req:parser.embed-html-blocks]
 pub static START_STYLE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<style(?:.*lang="(.*)")?.*?>"#).unwrap());
+// [spec:tokei:req:parser.embed-html-blocks]
 pub static END_STYLE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"</style>"#).unwrap());
 
+// [spec:tokei:req:parser.embed-html-blocks]
 pub static START_TEMPLATE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<template(?:.*lang="(.*)")?.*?>"#).unwrap());
+// [spec:tokei:req:parser.embed-html-blocks]
 pub static END_TEMPLATE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"</template>"#).unwrap());
 
+// [spec:tokei:req:parser.embed-markdown]
 pub static STARTING_MARKDOWN_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r#"```\S+\s"#).unwrap());
+// [spec:tokei:req:parser.embed-markdown]
 pub static ENDING_MARKDOWN_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r#"```\s?"#).unwrap());
 
+// [spec:tokei:req:parser.embed-lingua-franca]
 pub static STARTING_LF_BLOCK_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r#"\{="#).unwrap());
+// [spec:tokei:req:parser.embed-lingua-franca]
 pub static ENDING_LF_BLOCK_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r#"=}"#).unwrap());
 
 /// A memory of a regex matched.
@@ -163,15 +173,19 @@ impl<'a> RegexCache<'a> {
     /// zero for their start as the given `start` argument.
     pub(crate) fn build(lang: LanguageType, lines: &'a [u8], start: usize, end: usize) -> Self {
         let inner = match lang {
+            // [spec:tokei:req:parser.embed-markdown]
             LanguageType::Markdown | LanguageType::UnrealDeveloperMarkdown => {
                 SimpleCapture::make_capture(&STARTING_MARKDOWN_REGEX, lines, start, end)
                     .map(RegexFamily::Markdown)
             }
+            // [spec:tokei:req:parser.embed-rust-doc-comments]
             LanguageType::Rust => Some(RegexFamily::Rust),
+            // [spec:tokei:req:parser.embed-lingua-franca]
             LanguageType::LinguaFranca => {
                 SimpleCapture::make_capture(&STARTING_LF_BLOCK_REGEX, lines, start, end)
                     .map(RegexFamily::LinguaFranca)
             }
+            // [spec:tokei:req:parser.embed-html-blocks]
             LanguageType::Html
             | LanguageType::RubyHtml
             | LanguageType::Svelte

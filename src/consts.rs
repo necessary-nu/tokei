@@ -1,11 +1,14 @@
 // Set of common pub consts.
 
 /// Fallback row length
+// [spec:tokei:def:cli]
 pub const FALLBACK_ROW_LEN: usize = 81;
 
 // Column widths used for console printing.
 
 /// Language column width
+// [spec:tokei:def:cli]
+// [spec:tokei:sem:cli.streaming]
 pub const LANGUAGE_COLUMN_WIDTH: usize = 10;
 
 /// Path column width

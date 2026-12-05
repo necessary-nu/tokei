@@ -72,6 +72,11 @@ def test_basic():
 }
 
 #[test]
+// [spec:tokei:def:entities/test]
+// [spec:tokei:req:entities.rust/test]
+// [spec:tokei:req:entities.js-ts/test]
+// [spec:tokei:req:entities.python/test]
+// [spec:tokei:sem:entities.aggregation/test]
 fn entity_analysis_counts_supported_ast_languages() {
     let tempdir = fixture_project();
     let mut languages = Languages::new();
@@ -109,6 +114,8 @@ fn entity_analysis_counts_supported_ast_languages() {
 }
 
 #[test]
+// [spec:tokei:def:entities/test]
+// [spec:tokei:sem:entities.aggregation/test]
 fn machine_output_includes_entities_when_requested() {
     let tempdir = fixture_project();
     let mut languages = Languages::new();

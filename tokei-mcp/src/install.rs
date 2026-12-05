@@ -3,7 +3,9 @@ use std::process::{Command, Stdio};
 
 const BINARY_NAME: &str = env!("CARGO_PKG_NAME");
 
+// [spec:tokei:req:mcp-install.codex]
 const CODEX_MCP_ARGS: &[&str] = &["mcp", "add", BINARY_NAME, "--", BINARY_NAME];
+// [spec:tokei:req:mcp-install.claude]
 const CLAUDE_MCP_ARGS: &[&str] = &[
     "mcp",
     "add",
@@ -43,6 +45,7 @@ impl AiClient {
     }
 }
 
+// [spec:tokei:req:mcp-install]
 fn selected_clients(codex: bool, claude: bool) -> Vec<AiClient> {
     if codex || claude {
         let mut clients = Vec::new();
@@ -58,6 +61,7 @@ fn selected_clients(codex: bool, claude: bool) -> Vec<AiClient> {
     }
 }
 
+// [spec:tokei:req:mcp-install.codex]
 fn command_in_path(program: &str) -> bool {
     match Command::new(program)
         .arg("--version")
@@ -71,6 +75,7 @@ fn command_in_path(program: &str) -> bool {
     }
 }
 
+// [spec:tokei:req:mcp-install.claude]
 fn confirm(client_name: &str, command_text: &str) -> std::io::Result<bool> {
     print!("Detected {client_name} => run `{command_text}` [y/N] ? ");
     std::io::stdout().flush()?;
@@ -81,6 +86,8 @@ fn confirm(client_name: &str, command_text: &str) -> std::io::Result<bool> {
     Ok(matches!(answer.as_str(), "y" | "yes"))
 }
 
+// [spec:tokei:req:mcp-install.claude]
+// [spec:tokei:req:mcp-install.codex]
 fn run_register(program: &str, args: &[&str]) -> std::io::Result<bool> {
     let output = Command::new(program)
         .args(args)
@@ -107,6 +114,7 @@ fn run_register(program: &str, args: &[&str]) -> std::io::Result<bool> {
     Ok(false)
 }
 
+// [spec:tokei:req:mcp-install]
 pub fn run(claude: bool, codex: bool) -> Result<(), std::io::Error> {
     let clients = selected_clients(codex, claude);
     let mut attempted = 0usize;

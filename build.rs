@@ -10,6 +10,7 @@ use std::{cmp, env, error};
 use ignore::Walk;
 use serde_json::Value;
 
+// [spec:tokei:def:build.codegen]
 fn main() -> Result<(), Box<dyn error::Error>> {
     let out_dir = env::var_os("OUT_DIR").expect("No OUT_DIR variable.");
     generate_languages(&out_dir)?;
@@ -18,6 +19,8 @@ fn main() -> Result<(), Box<dyn error::Error>> {
     Ok(())
 }
 
+// [spec:tokei:def:build.codegen]
+// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests]
 fn generate_languages(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
     let mut tera = tera::Tera::default();
 
@@ -56,6 +59,7 @@ fn generate_languages(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
     Ok(())
 }
 
+// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests]
 fn compare_json_str_len(a: &Value, b: &Value) -> cmp::Ordering {
     let a = a.as_array().expect("a as array");
     let b = b.as_array().expect("b as array");
@@ -66,6 +70,7 @@ fn compare_json_str_len(a: &Value, b: &Value) -> cmp::Ordering {
     max_b_size.cmp(&max_a_size)
 }
 
+// [spec:tokei:def:build.codegen]
 fn generate_tests(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
     // Length of string literal below by number of languages
     const INITIAL_BUFFER_SIZE: usize = 989 * 130;
@@ -77,6 +82,7 @@ fn generate_tests(out_dir: &OsStr) -> Result<(), Box<dyn error::Error>> {
     Ok(fs::write(Path::new(&out_dir).join("tests.rs"), string)?)
 }
 
+// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests]
 fn generate_tests_batch(
     src_dir: &str,
     test_module: Option<&str>,

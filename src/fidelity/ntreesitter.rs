@@ -8,11 +8,13 @@ use super::{CodeLineMetric, FidelityMode, FidelityTree, Scope, SemanticKind};
 
 /// A per-line scope map for Rust source.
 #[derive(Clone, Debug)]
+// [spec:tokei:req:fidelity.ast-test-scope]
 pub(crate) struct RustScopeMap {
     scopes: Vec<Scope>,
 }
 
 impl RustScopeMap {
+    // [spec:tokei:req:fidelity.ast-test-scope]
     pub(crate) fn scope_for_span(&self, start_line: usize, end_line: usize) -> Scope {
         let start = start_line.saturating_sub(1);
         let end = end_line.saturating_sub(1);
@@ -34,6 +36,9 @@ impl RustScopeMap {
     }
 }
 
+// [spec:tokei:req:fidelity.legacy-invariance]
+// [spec:tokei:req:fidelity.path-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope]
 pub(crate) fn classify_report(
     language: LanguageType,
     path: &Path,
@@ -81,6 +86,8 @@ pub(crate) fn classify_report(
     FidelityTree::from_counts(path, mode, &scope_counts, &semantic_counts)
 }
 
+// [spec:tokei:req:fidelity.path-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope]
 pub(crate) fn rust_scope_map(path: &Path, source: &[u8]) -> Option<RustScopeMap> {
     let tree = parse_tree(LanguageType::Rust, source)?;
     let root = tree.root_node();
@@ -102,6 +109,7 @@ pub(crate) fn rust_scope_map(path: &Path, source: &[u8]) -> Option<RustScopeMap>
     Some(RustScopeMap { scopes })
 }
 
+// [spec:tokei:req:fidelity.path-test-scope]
 fn path_is_test(language: LanguageType, path: &Path) -> bool {
     let path = path.to_string_lossy().to_ascii_lowercase();
     let filename = path
@@ -148,6 +156,7 @@ fn path_is_test(language: LanguageType, path: &Path) -> bool {
     }
 }
 
+// [spec:tokei:req:fidelity.ast-test-scope]
 fn mark_test_scopes(
     language: LanguageType,
     root: Node<'_>,
@@ -175,6 +184,7 @@ fn mark_test_scopes(
     });
 }
 
+// [spec:tokei:req:fidelity.ast-test-scope]
 fn rust_is_test_node(node: Node<'_>, source: &[u8]) -> bool {
     match node.kind() {
         "function_item" | "mod_item" => node.utf8_text(source).ok().is_some_and(|text| {
@@ -188,6 +198,7 @@ fn rust_is_test_node(node: Node<'_>, source: &[u8]) -> bool {
     }
 }
 
+// [spec:tokei:req:fidelity.ast-test-scope]
 fn js_like_is_test_node(node: Node<'_>, source: &[u8]) -> bool {
     if node.kind() != "call_expression" {
         return false;
@@ -209,6 +220,7 @@ fn is_js_test_callee(name: &str) -> bool {
     })
 }
 
+// [spec:tokei:req:fidelity.ast-test-scope]
 fn python_is_test_node(node: Node<'_>, source: &[u8]) -> bool {
     match node.kind() {
         "function_definition" => node
@@ -253,6 +265,7 @@ fn mark_line_scope_range(scopes: &mut [Scope], (start_row, end_row): (usize, usi
     }
 }
 
+// [spec:tokei:sem:fidelity.semantic-classification]
 fn classify_semantic_line(
     language: LanguageType,
     root: Node<'_>,
@@ -294,6 +307,7 @@ fn classify_semantic_line(
     SemanticKind::Misc
 }
 
+// [spec:tokei:sem:fidelity.semantic-classification]
 fn rust_semantic_kind(node: Node<'_>) -> Option<SemanticKind> {
     match node.kind() {
         "use_declaration" | "extern_crate_declaration" => Some(SemanticKind::Imports),
@@ -317,6 +331,7 @@ fn rust_semantic_kind(node: Node<'_>) -> Option<SemanticKind> {
     }
 }
 
+// [spec:tokei:sem:fidelity.semantic-classification]
 fn js_like_semantic_kind(
     language: LanguageType,
     node: Node<'_>,
@@ -418,6 +433,7 @@ fn js_like_is_module_scope(node: Node<'_>, language: LanguageType) -> bool {
     true
 }
 
+// [spec:tokei:sem:fidelity.semantic-classification]
 fn python_semantic_kind(node: Node<'_>, source: &[u8]) -> Option<SemanticKind> {
     match node.kind() {
         "import_statement" | "import_from_statement" | "future_import_statement" => {
@@ -462,6 +478,7 @@ fn python_is_module_scope(node: Node<'_>) -> bool {
     true
 }
 
+// [spec:tokei:req:fidelity.styx-semantic]
 fn styx_semantic_kind(node: Node<'_>) -> Option<SemanticKind> {
     match node.kind() {
         "entry" => {
@@ -483,6 +500,7 @@ fn styx_semantic_kind(node: Node<'_>) -> Option<SemanticKind> {
     }
 }
 
+// [spec:tokei:req:fidelity.ast-test-scope]
 fn node_row_range(node: Node<'_>) -> (usize, usize) {
     let start = node.start_position().row;
     let end = node.end_position().row;

@@ -8,6 +8,7 @@ use std::{
 use crate::LanguageType;
 
 /// Coarse classification of a file into one of three content buckets.
+// [spec:tokei:def:output.categories]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileCategory {
     /// Source code (production).
@@ -19,6 +20,7 @@ pub enum FileCategory {
 }
 
 /// Aggregated code/tests/docs line breakdown.
+// [spec:tokei:def:output.categories]
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct CategoryBreakdown {
     /// Lines of production code.
@@ -31,6 +33,7 @@ pub struct CategoryBreakdown {
 
 impl CategoryBreakdown {
     /// Merge another breakdown into this one.
+    // [spec:tokei:def:output.categories]
     pub fn merge(&mut self, other: &Self) {
         self.code += other.code;
         self.tests += other.tests;
@@ -45,6 +48,7 @@ impl CategoryBreakdown {
 /// - **Doc** if the language is a documentation language (Markdown, RST, etc.)
 ///   or the path contains a doc-like segment (`docs`, `doc`, `documentation`).
 /// - **Code** otherwise.
+// [spec:tokei:req:output.classify-precedence]
 pub fn classify(path: &Path, lang: LanguageType) -> FileCategory {
     if is_test_path(path) {
         return FileCategory::Test;
@@ -59,6 +63,7 @@ pub fn classify(path: &Path, lang: LanguageType) -> FileCategory {
 ///
 /// For Rust files classified as Code, inline `#[cfg(test)]` modules are
 /// detected and their lines attributed to the tests bucket.
+// [spec:tokei:sem:output.inline-test-ratio]
 pub fn categorize_report(
     path: &Path,
     lang: LanguageType,
@@ -95,6 +100,7 @@ pub fn categorize_report(
 }
 
 /// Returns `true` if the given language is a documentation language.
+// [spec:tokei:req:output.classify-precedence]
 pub fn is_doc_language(lang: LanguageType) -> bool {
     matches!(
         lang,
@@ -111,6 +117,7 @@ pub fn is_doc_language(lang: LanguageType) -> bool {
 
 /// For Rust files classified as Code, estimate what fraction of the file is
 /// inline test code (`#[cfg(test)]` modules). Returns a value in `0.0..=1.0`.
+// [spec:tokei:sem:output.inline-test-ratio]
 fn inline_test_ratio(path: &Path, lang: LanguageType, category: FileCategory) -> f64 {
     if category != FileCategory::Code || lang != LanguageType::Rust {
         return 0.0;
@@ -137,6 +144,7 @@ fn inline_test_ratio(path: &Path, lang: LanguageType, category: FileCategory) ->
     }
 }
 
+// [spec:tokei:req:output.classify-precedence]
 fn is_test_path(path: &Path) -> bool {
     for component in path.components() {
         if let Component::Normal(name) = component {
@@ -165,6 +173,7 @@ fn is_test_path(path: &Path) -> bool {
     false
 }
 
+// [spec:tokei:req:output.classify-precedence]
 fn is_doc_path(path: &Path) -> bool {
     for component in path.components() {
         if let Component::Normal(name) = component {

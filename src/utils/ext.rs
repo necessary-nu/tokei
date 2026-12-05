@@ -6,6 +6,7 @@ pub(crate) trait AsciiExt {
 }
 
 impl AsciiExt for u8 {
+    // [spec:tokei:req:parser.line-comments-and-fortran]
     fn is_whitespace(&self) -> bool {
         *self == b' ' || (b'\x09'..=b'\x0d').contains(self)
     }
@@ -23,6 +24,8 @@ pub(crate) trait SliceExt {
 }
 
 impl SliceExt for [u8] {
+    // [spec:tokei:req:parser.embed-html-blocks]
+    // [spec:tokei:req:parser.embed-lingua-franca]
     fn trim_first_and_last_line_of_whitespace(&self) -> &Self {
         let start = self
             .iter()
@@ -66,6 +69,7 @@ impl SliceExt for [u8] {
         &self[start..]
     }
 
+    // [spec:tokei:req:parser.line-comments-and-fortran]
     fn trim(&self) -> &Self {
         let length = self.len();
 
@@ -112,6 +116,7 @@ mod tests {
 
     use proptest::prelude::*;
 
+    // [spec:tokei:req:parser.line-comments-and-fortran/test]
     #[test]
     fn is_whitespace() {
         assert!(b' '.is_whitespace());
@@ -119,6 +124,7 @@ mod tests {
         assert!(b'\n'.is_whitespace());
     }
 
+    // [spec:tokei:req:parser.line-comments-and-fortran/test]
     #[test]
     fn trim() {
         assert!([b' ', b' ', b' '].trim().is_empty());
@@ -141,6 +147,8 @@ mod tests {
         assert!(![1, 2, 3, 4, 5].contains_slice(&[]));
     }
 
+    // [spec:tokei:req:parser.embed-html-blocks/test]
+    // [spec:tokei:req:parser.embed-lingua-franca/test]
     #[test]
     fn trim_first_and_last_line_of_whitespace_edge_cases() {
         assert_eq!(b"", b"\ra ".trim_first_and_last_line_of_whitespace());

@@ -7,6 +7,7 @@ use crate::{syntax_tree::parse_tree, Language, LanguageType, Report};
 
 /// Cross-language normalized entity counters.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+// [spec:tokei:def:entities]
 pub struct EntityCounts {
     /// Count of function-like declarations.
     pub functions: usize,
@@ -29,6 +30,7 @@ impl EntityCounts {
 
 /// Typed entity counts for a file, language, or total aggregate.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+// [spec:tokei:def:entities]
 pub struct EntityReport {
     /// Cross-language normalized counts.
     pub normalized: EntityCounts,
@@ -39,6 +41,7 @@ pub struct EntityReport {
 
 impl EntityReport {
     /// Merge another entity report into this one.
+    // [spec:tokei:def:entities]
     pub fn merge(&mut self, other: &Self) {
         self.normalized.merge(&other.normalized);
         for (key, value) in &other.detailed {
@@ -48,16 +51,19 @@ impl EntityReport {
 
     /// Returns true when the report has no counts.
     #[must_use]
+    // [spec:tokei:def:entities]
     pub fn is_empty(&self) -> bool {
         self.normalized == EntityCounts::default() && self.detailed.is_empty()
     }
 }
 
 /// Structured entity aggregates keyed by language type.
+// [spec:tokei:def:entities]
 pub type EntityOutput = BTreeMap<LanguageType, EntityReport>;
 
 /// Analyze a source file for typed entities when the language supports AST parsing.
 #[must_use]
+// [spec:tokei:sem:entities.aggregation]
 pub fn analyze_entities(
     language: LanguageType,
     path: &Path,
@@ -88,6 +94,7 @@ pub fn analyze_entities(
 
 /// Aggregate entity reports across a language.
 #[must_use]
+// [spec:tokei:sem:entities.aggregation]
 pub fn aggregate_language_entities(language: &Language) -> Option<EntityReport> {
     let mut total = EntityReport::default();
     let mut has_entities = false;
@@ -104,10 +111,12 @@ pub fn aggregate_language_entities(language: &Language) -> Option<EntityReport> 
 
 /// Read the entity report attached to an individual file report.
 #[must_use]
+// [spec:tokei:sem:entities.aggregation]
 pub fn aggregate_report_entities(report: &Report) -> Option<EntityReport> {
     report.entities.clone()
 }
 
+// [spec:tokei:req:entities.rust]
 fn collect_rust_entities(
     node: Node<'_>,
     source: &[u8],
@@ -157,6 +166,7 @@ fn collect_rust_entities(
     }
 }
 
+// [spec:tokei:req:entities.js-ts]
 fn collect_js_like_entities(node: Node<'_>, source: &[u8], report: &mut EntityReport) {
     match node.kind() {
         "function_declaration" | "generator_function_declaration" => {
@@ -198,6 +208,7 @@ fn collect_js_like_entities(node: Node<'_>, source: &[u8], report: &mut EntityRe
     }
 }
 
+// [spec:tokei:req:entities.python]
 fn collect_python_entities(node: Node<'_>, source: &[u8], report: &mut EntityReport) {
     match node.kind() {
         "function_definition" => {
@@ -219,6 +230,7 @@ fn collect_python_entities(node: Node<'_>, source: &[u8], report: &mut EntityRep
     }
 }
 
+// [spec:tokei:req:entities.rust]
 fn rust_is_test_function(node: Node<'_>, source: &[u8], path_is_test: bool) -> bool {
     node.kind() == "function_item"
         && (path_is_test
@@ -229,6 +241,7 @@ fn rust_is_test_function(node: Node<'_>, source: &[u8], path_is_test: bool) -> b
             }))
 }
 
+// [spec:tokei:req:entities.rust]
 fn rust_is_test_module(node: Node<'_>, source: &[u8], path_is_test: bool) -> bool {
     node.kind() == "mod_item"
         && (path_is_test
@@ -244,6 +257,7 @@ enum JsTestKind {
     Suite,
 }
 
+// [spec:tokei:req:entities.js-ts]
 fn js_like_test_kind(node: Node<'_>, source: &[u8]) -> Option<JsTestKind> {
     let name = node
         .child_by_field_name("function")
@@ -267,12 +281,14 @@ fn is_js_callee(name: &str, callees: &[&str]) -> bool {
     })
 }
 
+// [spec:tokei:req:entities.python]
 fn python_is_test_function(node: Node<'_>, source: &[u8]) -> bool {
     node.child_by_field_name("name")
         .and_then(|child| child.utf8_text(source).ok())
         .is_some_and(|name| name.starts_with("test_"))
 }
 
+// [spec:tokei:req:entities.python]
 fn python_is_test_class(node: Node<'_>, source: &[u8]) -> bool {
     let name_is_test = node
         .child_by_field_name("name")

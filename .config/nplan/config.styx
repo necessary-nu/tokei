@@ -1,0 +1,19 @@
+platforms (
+    {
+        platform "rust"
+        files (src/**/*.rs tests/*.rs tokei-mcp/src/**/*.rs tokei-mcp/tests/**/*.rs build.rs)
+        checks {
+            test {
+                cmd "cargo test --lib && cargo test --test accuracy --test fidelity --test entities --test output --test rust_checks && cargo test --manifest-path tokei-mcp/Cargo.toml"
+            }
+        }
+    }
+)
+
+commit {
+    type-prefix "required"
+}
+
+adoption {
+    scope "maintenance"
+}

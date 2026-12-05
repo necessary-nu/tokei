@@ -31,6 +31,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Install the MCP server for AI assistants (Claude Code, Codex)
+    // [spec:tokei:req:mcp-install]
     Install {
         /// Install only for Claude Code
         #[arg(long)]
@@ -41,6 +42,7 @@ enum Command {
     },
 }
 
+// [spec:tokei:def:mcp]
 struct TokeiMcpHandler {
     state: Arc<Mutex<AppState>>,
 }
@@ -59,6 +61,7 @@ impl ServerHandler for TokeiMcpHandler {
         })
     }
 
+    // [spec:tokei:req:mcp.error]
     async fn handle_call_tool_request(
         &self,
         params: CallToolRequestParams,
@@ -75,6 +78,7 @@ impl ServerHandler for TokeiMcpHandler {
     }
 }
 
+// [spec:tokei:def:mcp]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
@@ -122,6 +126,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+// [spec:tokei:def:mcp]
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
         .or_else(|_| EnvFilter::try_new("warn"))

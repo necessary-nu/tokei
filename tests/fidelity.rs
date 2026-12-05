@@ -35,6 +35,7 @@ pub fn answer() -> i32 {
 }
 
 #[test]
+// [spec:tokei:req:fidelity.legacy-invariance/test]
 fn legacy_counts_stay_stable_when_fidelity_is_enabled() {
     let (_tempdir, path) = temp_copy("tests/fidelity/mixed.rs");
 
@@ -60,6 +61,9 @@ fn legacy_counts_stay_stable_when_fidelity_is_enabled() {
 }
 
 #[test]
+// [spec:tokei:def:fidelity/test]
+// [spec:tokei:req:fidelity.ast-test-scope/test]
+// [spec:tokei:sem:fidelity.semantic-classification/test]
 fn rust_fidelity_splits_prod_and_test_code() {
     let (_tempdir, path) = temp_copy("tests/fidelity/mixed.rs");
     let mut languages = Languages::new();
@@ -93,6 +97,8 @@ fn rust_fidelity_splits_prod_and_test_code() {
 }
 
 #[test]
+// [spec:tokei:req:fidelity.path-test-scope/test]
+// [spec:tokei:sem:fidelity.semantic-classification/test]
 fn tsx_test_paths_default_to_test_scope() {
     let path = fixture("tests/fidelity/button.spec.tsx");
     let mut languages = Languages::new();
@@ -117,6 +123,7 @@ fn tsx_test_paths_default_to_test_scope() {
 }
 
 #[test]
+// [spec:tokei:req:fidelity.ast-test-scope/test]
 fn python_ast_markers_split_prod_and_test_scope() {
     let (_tempdir, path) = temp_copy("tests/fidelity/mixed_case.py");
     let mut languages = Languages::new();
@@ -138,6 +145,8 @@ fn python_ast_markers_split_prod_and_test_scope() {
 }
 
 #[test]
+// [spec:tokei:def:cli/test]
+// [spec:tokei:req:cli.tree-view/test]
 fn cli_text_output_uses_tree_layout_for_fidelity() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let bin = env!("CARGO_BIN_EXE_tokei");
@@ -160,6 +169,7 @@ fn cli_text_output_uses_tree_layout_for_fidelity() {
 }
 
 #[test]
+// [spec:tokei:req:cli.tree-view/test]
 fn cli_text_output_honors_terminal_depth() {
     let tempdir = nested_project();
     let bin = env!("CARGO_BIN_EXE_tokei");
@@ -187,6 +197,9 @@ fn cli_text_output_honors_terminal_depth() {
 }
 
 #[test]
+// [spec:tokei:def:fidelity/test]
+// [spec:tokei:req:fidelity.path-truncation/test]
+// [spec:tokei:req:fidelity.aggregation/test]
 fn cli_json_output_includes_pruned_fidelity_section() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let bin = env!("CARGO_BIN_EXE_tokei");
@@ -222,6 +235,7 @@ fn cli_json_output_includes_pruned_fidelity_section() {
 }
 
 #[test]
+// [spec:tokei:req:fidelity.styx-semantic/test]
 fn styx_fidelity_classifies_schema_imports_and_declarations() {
     let tempdir = TempDir::new().expect("create tempdir");
     let config_path = tempdir.path().join("config.styx");

@@ -10,9 +10,11 @@ use crate::{
 };
 
 /// A language-keyed map used in structured machine output.
+// [spec:tokei:def:output]
 pub type LanguageMap = BTreeMap<LanguageType, Language>;
 
 /// Structured machine-readable output for a tokei analysis run.
+// [spec:tokei:def:output]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MachineOutput {
     /// Per-language statistics keyed by language type.
@@ -48,6 +50,7 @@ pub struct MachineOutput {
 
 impl MachineOutput {
     /// Build structured output from an analyzed language map.
+    // [spec:tokei:req:output.analysis-sections]
     #[must_use]
     pub fn from_languages(
         languages: &Languages,
@@ -67,6 +70,7 @@ impl MachineOutput {
 }
 
 /// Structured fidelity aggregates keyed by language type.
+// [spec:tokei:def:output]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct FidelityOutput {
     /// Per-language fidelity trees.
@@ -78,6 +82,7 @@ pub struct FidelityOutput {
 }
 
 /// Structured complexity aggregates keyed by language type.
+// [spec:tokei:def:output]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ComplexityOutput {
     /// Per-language complexity reports.
@@ -86,6 +91,7 @@ pub struct ComplexityOutput {
 }
 
 /// Structured entity aggregates keyed by language type.
+// [spec:tokei:def:output]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct EntitiesOutput {
     /// Per-language entity reports.
@@ -97,6 +103,7 @@ pub struct EntitiesOutput {
 }
 
 /// Per-language code/tests/docs classification breakdown.
+// [spec:tokei:def:output]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct CategoriesOutput {
     /// Per-language category breakdowns.
@@ -108,6 +115,7 @@ pub struct CategoriesOutput {
 }
 
 /// Structured Rust duplication analysis output.
+// [spec:tokei:def:output]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct DuplicationOutput {
     /// Rust duplication report.
@@ -115,6 +123,7 @@ pub struct DuplicationOutput {
     pub rust: DuplicationReport,
 }
 
+// [spec:tokei:req:output.analysis-sections]
 fn build_fidelity_output(
     languages: &Languages,
     fidelity_depth: Option<FidelityDepth>,
@@ -143,6 +152,7 @@ fn build_fidelity_output(
     })
 }
 
+// [spec:tokei:req:output.analysis-sections]
 fn build_complexity_output(languages: &Languages) -> Option<ComplexityOutput> {
     let mut output = BTreeMap::new();
 
@@ -156,6 +166,7 @@ fn build_complexity_output(languages: &Languages) -> Option<ComplexityOutput> {
     (!output.is_empty()).then_some(ComplexityOutput { languages: output })
 }
 
+// [spec:tokei:req:output.analysis-sections]
 fn build_entities_output(languages: &Languages) -> Option<EntitiesOutput> {
     let mut output = BTreeMap::new();
     let mut total: Option<EntityReport> = None;
@@ -180,6 +191,7 @@ fn build_entities_output(languages: &Languages) -> Option<EntitiesOutput> {
     })
 }
 
+// [spec:tokei:req:output.analysis-sections]
 fn build_categories_output(languages: &Languages) -> CategoriesOutput {
     let mut per_language = BTreeMap::new();
     let mut total = CategoryBreakdown::default();

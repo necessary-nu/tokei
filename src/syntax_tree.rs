@@ -2,6 +2,7 @@ use ntreesitter_runtime::{Language, Parser, Tree};
 
 use crate::LanguageType;
 
+// [spec:tokei:def:syntax-tree]
 const SUPPORTED_IDS: &[(LanguageType, &str)] = &[
     (LanguageType::JavaScript, "javascript"),
     (LanguageType::Python, "python"),
@@ -11,6 +12,8 @@ const SUPPORTED_IDS: &[(LanguageType, &str)] = &[
     (LanguageType::TypeScript, "typescript"),
 ];
 
+// [spec:tokei:def:syntax-tree]
+// [spec:tokei:req:syntax-tree.catalog-dispatch]
 pub(crate) fn parse_tree(language: LanguageType, source: &[u8]) -> Option<Tree> {
     let canonical_id = SUPPORTED_IDS
         .iter()
@@ -29,6 +32,8 @@ mod tests {
     use super::*;
 
     #[test]
+    // [spec:tokei:def:syntax-tree/test]
+    // [spec:tokei:req:syntax-tree.catalog-dispatch/test]
     fn selected_provider_profile_is_complete() {
         let selected = ntreesitter_catalog::DESCRIPTORS
             .iter()
@@ -42,6 +47,8 @@ mod tests {
     }
 
     #[test]
+    // [spec:tokei:def:syntax-tree/test]
+    // [spec:tokei:req:syntax-tree.catalog-dispatch/test]
     fn selected_providers_parse_their_source_languages() {
         for (language, source) in [
             (LanguageType::JavaScript, b"function f() {}".as_slice()),

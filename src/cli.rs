@@ -14,6 +14,7 @@ use crate::{
 };
 
 /// Used for sorting languages.
+// [spec:tokei:def:cli]
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Streaming {
     /// simple lines.
@@ -22,6 +23,7 @@ pub enum Streaming {
     Json,
 }
 
+// [spec:tokei:sem:cli.streaming]
 impl std::str::FromStr for Streaming {
     type Err = String;
 
@@ -34,6 +36,7 @@ impl std::str::FromStr for Streaming {
     }
 }
 
+// [spec:tokei:def:cli]
 #[derive(Debug)]
 pub struct Cli {
     matches: ArgMatches,
@@ -62,6 +65,7 @@ pub struct Cli {
 }
 
 impl Cli {
+    // [spec:tokei:req:cli.config-precedence]
     pub fn from_args() -> Self {
         let matches = clap::Command::new("tokei")
             .version(crate_version())
@@ -322,6 +326,7 @@ impl Cli {
             .get_matches();
 
         let columns = matches.get_one::<usize>("columns").cloned();
+        // [spec:tokei:req:cli.tree-view]
         let depth = if matches.get_flag("files") {
             TerminalDepth::File
         } else if let Some(depth) = matches.get_one::<TerminalDepth>("depth").copied() {
@@ -444,6 +449,7 @@ impl Cli {
         ignored_directories
     }
 
+    // [spec:tokei:req:cli.config-precedence]
     pub fn input(&self) -> Vec<&str> {
         match self.matches.get_many::<String>("input") {
             Some(vs) => vs.map(|x| x.as_str()).collect(),
@@ -451,6 +457,7 @@ impl Cli {
         }
     }
 
+    // [spec:tokei:def:cli]
     pub fn print_supported_languages() -> Result<(), Box<dyn std::error::Error>> {
         use table_formatter::table::*;
         use table_formatter::{cell, table};
@@ -522,6 +529,7 @@ impl Cli {
     /// * `no_ignore_dot`
     /// * `no_ignore_vcs`
     /// * `types`
+    // [spec:tokei:req:cli.config-precedence]
     pub fn override_config(&mut self, mut config: Config) -> Config {
         config.hidden = if self.hidden {
             Some(true)
@@ -553,6 +561,7 @@ impl Cli {
             config.no_ignore_vcs
         };
 
+        // [spec:tokei:sem:cli.streaming]
         config.for_each_fn = match self.streaming {
             Some(Streaming::Json) => Some(|l: LanguageType, e| {
                 println!("{}", serde_json::json!({"language": l.name(), "stats": e}));
@@ -576,6 +585,7 @@ impl Cli {
         config
     }
 
+    // [spec:tokei:req:cli.serialization]
     pub fn print_input_parse_failure(input_filename: &str) {
         eprintln!("Error:\n Failed to parse input file: {}", input_filename);
 

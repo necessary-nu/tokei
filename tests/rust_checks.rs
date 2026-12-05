@@ -135,6 +135,7 @@ pub fn duplicate_sum(items: &[i32]) -> i32 {
 }
 
 #[test]
+// [spec:tokei:req:rust-checks.complexity-scoring/test]
 fn complexity_keeps_legacy_counts_stable() {
     let tempdir = complexity_project();
 
@@ -163,6 +164,10 @@ fn complexity_keeps_legacy_counts_stable() {
 }
 
 #[test]
+// [spec:tokei:def:rust-checks.complexity-model/test]
+// [spec:tokei:req:rust-checks.complexity-scoring/test]
+// [spec:tokei:req:rust-checks.complexity-aggregation/test]
+// [spec:tokei:req:fidelity.ast-test-scope/test]
 fn rust_complexity_reports_scores_and_scopes() {
     let tempdir = complexity_project();
     let mut languages = Languages::new();
@@ -205,6 +210,9 @@ fn rust_complexity_reports_scores_and_scopes() {
 }
 
 #[test]
+// [spec:tokei:def:rust-checks.duplication-model/test]
+// [spec:tokei:req:rust-checks.duplication-grouping/test]
+// [spec:tokei:sem:rust-checks.duplication-scoping/test]
 fn rust_duplication_detects_exact_near_and_mixed_groups() {
     let tempdir = duplication_project();
     let mut languages = Languages::new();
@@ -234,6 +242,7 @@ fn rust_duplication_detects_exact_near_and_mixed_groups() {
 }
 
 #[test]
+// [spec:tokei:def:rust-checks/test]
 fn cli_json_output_includes_complexity_and_duplication_sections() {
     let tempdir = duplication_project();
     let bin = env!("CARGO_BIN_EXE_tokei");
@@ -261,6 +270,8 @@ fn cli_json_output_includes_complexity_and_duplication_sections() {
 }
 
 #[test]
+// [spec:tokei:req:cli.tree-view/test]
+// [spec:tokei:req:cli.summary-table/test]
 fn cli_text_output_inlines_complexity_and_duplication_on_tree() {
     let tempdir = duplication_project();
     let bin = env!("CARGO_BIN_EXE_tokei");

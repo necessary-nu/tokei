@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use tokei::MachineOutput;
 
+// [spec:tokei:def:mcp.state]
 #[derive(Debug, Clone)]
 pub struct AnalysisRecord {
     pub output: MachineOutput,
@@ -31,12 +32,14 @@ pub struct AnalysisSections {
     pub duplication: SectionStatus,
 }
 
+// [spec:tokei:def:mcp.state]
 #[derive(Debug, Default)]
 pub struct AppState {
     next_analysis_id: u64,
     analyses: HashMap<String, AnalysisRecord>,
 }
 
+// [spec:tokei:def:mcp.state]
 impl AppState {
     pub fn new() -> Self {
         Self {

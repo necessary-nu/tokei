@@ -24,6 +24,7 @@ use crate::{stats::CodeStats, utils::ext::SliceExt, Config, LanguageType};
 /// - `comment` mode: This when the state machine is current inside a comment
 ///   for a given language, strings cannot trigger `string` mode while in
 ///   `comment` mode.
+// [spec:tokei:def:parser.state-machine]
 #[derive(Clone, Debug)]
 pub(crate) struct SyntaxCounter {
     pub(crate) shared: Arc<SharedMatchers>,
@@ -64,6 +65,7 @@ pub(crate) enum LanguageContext {
     Rust,
 }
 
+// [spec:tokei:def:parser]
 #[derive(Clone, Debug)]
 pub(crate) struct SharedMatchers {
     pub language: LanguageType,
@@ -83,6 +85,7 @@ pub(crate) struct SharedMatchers {
 }
 
 impl SharedMatchers {
+    // [spec:tokei:def:parser]
     pub fn new(language: LanguageType) -> Arc<Self> {
         static MATCHERS: Lazy<DashMap<LanguageType, Arc<SharedMatchers>>> = Lazy::new(DashMap::new);
 
@@ -93,6 +96,7 @@ impl SharedMatchers {
             .clone()
     }
 
+    // [spec:tokei:sem:parser.fast-prefix-and-single-line]
     pub fn init(language: LanguageType) -> Self {
         fn init_corasick(pattern: &[&'static str]) -> AhoCorasick {
             AhoCorasick::builder()
@@ -143,26 +147,31 @@ impl SyntaxCounter {
     }
 
     /// Returns whether the syntax is currently in plain mode.
+    // [spec:tokei:def:parser.state-machine]
     pub(crate) fn is_plain_mode(&self) -> bool {
         self.quote.is_none() && self.stack.is_empty()
     }
 
     /// Returns whether the syntax is currently in string mode.
+    // [spec:tokei:def:parser.state-machine]
     pub(crate) fn _is_string_mode(&self) -> bool {
         self.quote.is_some()
     }
 
     /// Returns whether the syntax is currently in comment mode.
+    // [spec:tokei:def:parser.state-machine]
     pub(crate) fn _is_comment_mode(&self) -> bool {
         !self.stack.is_empty()
     }
 
+    // [spec:tokei:req:parser.embed-lingua-franca]
     pub(crate) fn get_lf_target_language(&self) -> LanguageType {
         // in case the target declaration was not found, default it to that language
         const DEFAULT_LANG: LanguageType = LinguaFranca;
         self.lf_embedded_language.unwrap_or(DEFAULT_LANG)
     }
 
+    // [spec:tokei:req:parser.line-comments-and-fortran]
     #[inline]
     pub(crate) fn parse_line_comment(&self, window: &[u8]) -> bool {
         if self.quote.is_some() || !self.stack.is_empty() {
@@ -182,6 +191,8 @@ impl SyntaxCounter {
 
     /// Try to see if we can determine what a line is from examining the whole
     /// line at once. Returns `true` if successful.
+    // [spec:tokei:sem:parser.fast-prefix-and-single-line]
+    // [spec:tokei:def:parser.literate-languages]
     pub(crate) fn try_perform_single_line_analysis(
         &self,
         line: &[u8],
@@ -216,6 +227,7 @@ impl SyntaxCounter {
         }
     }
 
+    // [spec:tokei:def:parser.state-machine]
     pub(crate) fn perform_multi_line_analysis(
         &mut self,
         lines: &[u8],
@@ -271,6 +283,7 @@ impl SyntaxCounter {
                 continue;
             }
 
+            // [spec:tokei:req:parser.line-comments-and-fortran]
             if self.parse_line_comment(window) {
                 ended_with_comments = true;
                 break;
@@ -298,6 +311,8 @@ impl SyntaxCounter {
     /// 4. Yes: When the previous line started a multi-line comment.
     /// 5. Yes: When the line starts with a comment.
     /// 6. No: Any other input.
+    // [spec:tokei:syn:parser.multiline-and-nested-comments]
+    // [spec:tokei:req:parser.doc-quotes]
     pub(crate) fn line_is_comment(
         &self,
         line: &[u8],
@@ -374,6 +389,7 @@ impl SyntaxCounter {
         }
 
         match regex_cache.family()? {
+            // [spec:tokei:req:parser.embed-markdown]
             RegexFamily::Markdown(md) => {
                 if !lines[start..end].contains_slice(b"```") {
                     return None;
@@ -409,6 +425,7 @@ impl SyntaxCounter {
                     stats,
                 ))
             }
+            // [spec:tokei:req:parser.embed-rust-doc-comments]
             RegexFamily::Rust => {
                 let rest = &lines[start..];
                 let comment_syntax = if rest.trim_start().starts_with(b"///") {
@@ -445,6 +462,7 @@ impl SyntaxCounter {
                     doc_block,
                 ))
             }
+            // [spec:tokei:req:parser.embed-lingua-franca]
             RegexFamily::LinguaFranca(lf) => {
                 let opening_fence = lf.starts_in_range(start, end)?;
                 let start_of_code = opening_fence.end();
@@ -466,6 +484,7 @@ impl SyntaxCounter {
                     stats,
                 ))
             }
+            // [spec:tokei:req:parser.embed-html-blocks]
             RegexFamily::HtmlLike(html) => {
                 if let Some(mut captures) = html.start_script_in_range(start, end) {
                     let start_of_code = captures.next().unwrap().end();
@@ -552,6 +571,7 @@ impl SyntaxCounter {
         }
     }
 
+    // [spec:tokei:syn:parser.quotes-and-escaping]
     #[inline]
     pub(crate) fn parse_quote(&mut self, window: &[u8]) -> Option<usize> {
         if !self.stack.is_empty() {
@@ -600,6 +620,7 @@ impl SyntaxCounter {
         None
     }
 
+    // [spec:tokei:syn:parser.quotes-and-escaping]
     #[inline]
     pub(crate) fn parse_end_of_quote(&mut self, window: &[u8]) -> Option<usize> {
         #[allow(clippy::if_same_then_else)]
@@ -625,6 +646,7 @@ impl SyntaxCounter {
         }
     }
 
+    // [spec:tokei:syn:parser.multiline-and-nested-comments]
     #[inline]
     pub(crate) fn parse_multi_line_comment(&mut self, window: &[u8]) -> Option<usize> {
         if self.quote.is_some() {
@@ -658,6 +680,7 @@ impl SyntaxCounter {
         None
     }
 
+    // [spec:tokei:syn:parser.multiline-and-nested-comments]
     #[inline]
     pub(crate) fn parse_end_of_multi_line(&mut self, window: &[u8]) -> Option<usize> {
         if self

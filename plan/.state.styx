@@ -1,0 +1,387 @@
+schema_version 7
+
+last_sync_at 2026-12-05T12:54:36.534787Z
+
+rule_versions (
+    {id build.codegen, version 0}
+    {id build.codegen.delimiter-sorting-and-tests, version 0}
+    {id cli, version 0}
+    {id cli.config-precedence, version 0}
+    {id cli.formatting, version 0}
+    {id cli.serialization, version 0}
+    {id cli.streaming, version 0}
+    {id cli.summary-table, version 0}
+    {id cli.tree-view, version 0}
+    {id entities, version 0}
+    {id entities.aggregation, version 0}
+    {id entities.js-ts, version 0}
+    {id entities.python, version 0}
+    {id entities.rust, version 0}
+    {id fidelity, version 0}
+    {id fidelity.aggregation, version 0}
+    {id fidelity.ast-test-scope, version 0}
+    {id fidelity.legacy-invariance, version 0}
+    {id fidelity.path-test-scope, version 0}
+    {id fidelity.path-truncation, version 0}
+    {id fidelity.semantic-classification, version 0}
+    {id fidelity.styx-semantic, version 0}
+    {id mcp, version 0}
+    {id mcp-install, version 0}
+    {id mcp-install.claude, version 0}
+    {id mcp-install.codex, version 0}
+    {id mcp.analyze.execution, version 0}
+    {id mcp.analyze.output, version 0}
+    {id mcp.analyze.validation, version 0}
+    {id mcp.discovery, version 0}
+    {id mcp.error, version 0}
+    {id mcp.languages, version 0}
+    {id mcp.porting, version 0}
+    {id mcp.quick, version 0}
+    {id mcp.refactor, version 0}
+    {id mcp.state, version 0}
+    {id mcp.summary, version 0}
+    {id output, version 0}
+    {id output.analysis-sections, version 0}
+    {id output.categories, version 0}
+    {id output.classify-precedence, version 0}
+    {id output.inline-test-ratio, version 0}
+    {id parser, version 0}
+    {id parser.doc-quotes, version 0}
+    {id parser.embed-html-blocks, version 0}
+    {id parser.embed-lingua-franca, version 0}
+    {id parser.embed-markdown, version 0}
+    {id parser.embed-rust-doc-comments, version 0}
+    {id parser.fast-prefix-and-single-line, version 0}
+    {id parser.jupyter, version 0}
+    {id parser.line-comments-and-fortran, version 0}
+    {id parser.literate-languages, version 0}
+    {id parser.multiline-and-nested-comments, version 0}
+    {id parser.quotes-and-escaping, version 0}
+    {id parser.state-machine, version 0}
+    {id parser.styx-ast, version 0}
+    {id registry, version 0}
+    {id registry.code-stats, version 0}
+    {id registry.inaccurate-tracking, version 0}
+    {id registry.language-and-report, version 0}
+    {id registry.languages-map-and-total, version 0}
+    {id registry.lookup-apis, version 0}
+    {id registry.path-detection, version 0}
+    {id registry.sort-reports, version 0}
+    {id rust-checks, version 0}
+    {id rust-checks.complexity-aggregation, version 0}
+    {id rust-checks.complexity-model, version 0}
+    {id rust-checks.complexity-scoring, version 0}
+    {id rust-checks.duplication-grouping, version 0}
+    {id rust-checks.duplication-model, version 0}
+    {id rust-checks.duplication-scoping, version 0}
+    {id syntax-tree, version 0}
+    {id syntax-tree.catalog-dispatch, version 0}
+    {id walk, version 0}
+    {id walk.config-precedence, version 0}
+    {id walk.filter-and-callback, version 0}
+    {id walk.sort-and-analysis-options, version 0}
+    {id walk.traversal-and-ignore, version 0}
+)
+
+derived_priorities (
+    {id analysis.entities, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id analysis.fidelity, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id analysis.rust-checks, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id analysis.syntax-tree, priority 2, derived_at 2026-12-05T12:54:36.534787Z}
+    {id build.codegen, priority 0, derived_at 2026-12-05T12:54:36.534787Z}
+    {id build.fuzz, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id core.parser, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id core.registry, priority 1, derived_at 2026-12-05T12:54:36.534787Z}
+    {id core.walk, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id mcp.install, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id mcp.server, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id output.cli, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+    {id output.machine, priority 3, derived_at 2026-12-05T12:54:36.534787Z}
+)
+
+impl_evidence (
+    {id analysis.entities, covered_rules (
+        entities
+        entities.aggregation
+        entities.js-ts
+        entities.python
+        entities.rust
+    ), covered_claims (
+        {impl_name main, rule entities}
+        {impl_name main, rule entities.aggregation}
+        {impl_name main, rule entities.js-ts}
+        {impl_name main, rule entities.python}
+        {impl_name main, rule entities.rust}
+    ), rule_versions_seen (
+        {id entities, version 0}
+        {id entities.aggregation, version 0}
+        {id entities.js-ts, version 0}
+        {id entities.python, version 0}
+        {id entities.rust, version 0}
+    )}
+    {id analysis.fidelity, covered_rules (
+        fidelity
+        fidelity.aggregation
+        fidelity.ast-test-scope
+        fidelity.legacy-invariance
+        fidelity.path-test-scope
+        fidelity.path-truncation
+        fidelity.semantic-classification
+        fidelity.styx-semantic
+    ), covered_claims (
+        {impl_name main, rule fidelity}
+        {impl_name main, rule fidelity.aggregation}
+        {impl_name main, rule fidelity.ast-test-scope}
+        {impl_name main, rule fidelity.legacy-invariance}
+        {impl_name main, rule fidelity.path-test-scope}
+        {impl_name main, rule fidelity.path-truncation}
+        {impl_name main, rule fidelity.semantic-classification}
+        {impl_name main, rule fidelity.styx-semantic}
+    ), rule_versions_seen (
+        {id fidelity, version 0}
+        {id fidelity.aggregation, version 0}
+        {id fidelity.ast-test-scope, version 0}
+        {id fidelity.legacy-invariance, version 0}
+        {id fidelity.path-test-scope, version 0}
+        {id fidelity.path-truncation, version 0}
+        {id fidelity.semantic-classification, version 0}
+        {id fidelity.styx-semantic, version 0}
+    )}
+    {id analysis.rust-checks, covered_rules (
+        rust-checks
+        rust-checks.complexity-aggregation
+        rust-checks.complexity-model
+        rust-checks.complexity-scoring
+        rust-checks.duplication-grouping
+        rust-checks.duplication-model
+        rust-checks.duplication-scoping
+    ), covered_claims (
+        {impl_name main, rule rust-checks}
+        {impl_name main, rule rust-checks.complexity-aggregation}
+        {impl_name main, rule rust-checks.complexity-model}
+        {impl_name main, rule rust-checks.complexity-scoring}
+        {impl_name main, rule rust-checks.duplication-grouping}
+        {impl_name main, rule rust-checks.duplication-model}
+        {impl_name main, rule rust-checks.duplication-scoping}
+    ), rule_versions_seen (
+        {id rust-checks, version 0}
+        {id rust-checks.complexity-aggregation, version 0}
+        {id rust-checks.complexity-model, version 0}
+        {id rust-checks.complexity-scoring, version 0}
+        {id rust-checks.duplication-grouping, version 0}
+        {id rust-checks.duplication-model, version 0}
+        {id rust-checks.duplication-scoping, version 0}
+    )}
+    {id analysis.syntax-tree, covered_rules (
+        syntax-tree
+        syntax-tree.catalog-dispatch
+    ), covered_claims (
+        {impl_name main, rule syntax-tree}
+        {impl_name main, rule syntax-tree.catalog-dispatch}
+    ), rule_versions_seen (
+        {id syntax-tree, version 0}
+        {id syntax-tree.catalog-dispatch, version 0}
+    )}
+    {id build.codegen, covered_rules (
+        build.codegen
+        build.codegen.delimiter-sorting-and-tests
+    ), covered_claims (
+        {impl_name main, rule build.codegen}
+        {impl_name main, rule build.codegen.delimiter-sorting-and-tests}
+    ), rule_versions_seen (
+        {id build.codegen, version 0}
+        {id build.codegen.delimiter-sorting-and-tests, version 0}
+    )}
+    {id core.parser, covered_rules (
+        parser
+        parser.doc-quotes
+        parser.embed-html-blocks
+        parser.embed-lingua-franca
+        parser.embed-markdown
+        parser.embed-rust-doc-comments
+        parser.fast-prefix-and-single-line
+        parser.jupyter
+        parser.line-comments-and-fortran
+        parser.literate-languages
+        parser.multiline-and-nested-comments
+        parser.quotes-and-escaping
+        parser.state-machine
+        parser.styx-ast
+    ), covered_claims (
+        {impl_name main, rule parser}
+        {impl_name main, rule parser.doc-quotes}
+        {impl_name main, rule parser.embed-html-blocks}
+        {impl_name main, rule parser.embed-lingua-franca}
+        {impl_name main, rule parser.embed-markdown}
+        {impl_name main, rule parser.embed-rust-doc-comments}
+        {impl_name main, rule parser.fast-prefix-and-single-line}
+        {impl_name main, rule parser.jupyter}
+        {impl_name main, rule parser.line-comments-and-fortran}
+        {impl_name main, rule parser.literate-languages}
+        {impl_name main, rule parser.multiline-and-nested-comments}
+        {impl_name main, rule parser.quotes-and-escaping}
+        {impl_name main, rule parser.state-machine}
+        {impl_name main, rule parser.styx-ast}
+    ), rule_versions_seen (
+        {id parser, version 0}
+        {id parser.doc-quotes, version 0}
+        {id parser.embed-html-blocks, version 0}
+        {id parser.embed-lingua-franca, version 0}
+        {id parser.embed-markdown, version 0}
+        {id parser.embed-rust-doc-comments, version 0}
+        {id parser.fast-prefix-and-single-line, version 0}
+        {id parser.jupyter, version 0}
+        {id parser.line-comments-and-fortran, version 0}
+        {id parser.literate-languages, version 0}
+        {id parser.multiline-and-nested-comments, version 0}
+        {id parser.quotes-and-escaping, version 0}
+        {id parser.state-machine, version 0}
+        {id parser.styx-ast, version 0}
+    )}
+    {id core.registry, covered_rules (
+        registry
+        registry.code-stats
+        registry.inaccurate-tracking
+        registry.language-and-report
+        registry.languages-map-and-total
+        registry.lookup-apis
+        registry.path-detection
+        registry.sort-reports
+    ), covered_claims (
+        {impl_name main, rule registry}
+        {impl_name main, rule registry.code-stats}
+        {impl_name main, rule registry.inaccurate-tracking}
+        {impl_name main, rule registry.language-and-report}
+        {impl_name main, rule registry.languages-map-and-total}
+        {impl_name main, rule registry.lookup-apis}
+        {impl_name main, rule registry.path-detection}
+        {impl_name main, rule registry.sort-reports}
+    ), rule_versions_seen (
+        {id registry, version 0}
+        {id registry.code-stats, version 0}
+        {id registry.inaccurate-tracking, version 0}
+        {id registry.language-and-report, version 0}
+        {id registry.languages-map-and-total, version 0}
+        {id registry.lookup-apis, version 0}
+        {id registry.path-detection, version 0}
+        {id registry.sort-reports, version 0}
+    )}
+    {id core.walk, covered_rules (
+        walk
+        walk.config-precedence
+        walk.filter-and-callback
+        walk.sort-and-analysis-options
+        walk.traversal-and-ignore
+    ), covered_claims (
+        {impl_name main, rule walk}
+        {impl_name main, rule walk.config-precedence}
+        {impl_name main, rule walk.filter-and-callback}
+        {impl_name main, rule walk.sort-and-analysis-options}
+        {impl_name main, rule walk.traversal-and-ignore}
+    ), rule_versions_seen (
+        {id walk, version 0}
+        {id walk.config-precedence, version 0}
+        {id walk.filter-and-callback, version 0}
+        {id walk.sort-and-analysis-options, version 0}
+        {id walk.traversal-and-ignore, version 0}
+    )}
+    {id mcp.install, covered_rules (
+        mcp-install
+        mcp-install.claude
+        mcp-install.codex
+    ), covered_claims (
+        {impl_name main, rule mcp-install}
+        {impl_name main, rule mcp-install.claude}
+        {impl_name main, rule mcp-install.codex}
+    ), rule_versions_seen (
+        {id mcp-install, version 0}
+        {id mcp-install.claude, version 0}
+        {id mcp-install.codex, version 0}
+    )}
+    {id mcp.server, covered_rules (
+        mcp
+        mcp.analyze.execution
+        mcp.analyze.output
+        mcp.analyze.validation
+        mcp.discovery
+        mcp.error
+        mcp.languages
+        mcp.porting
+        mcp.quick
+        mcp.refactor
+        mcp.state
+        mcp.summary
+    ), covered_claims (
+        {impl_name main, rule mcp}
+        {impl_name main, rule mcp.analyze.execution}
+        {impl_name main, rule mcp.analyze.output}
+        {impl_name main, rule mcp.analyze.validation}
+        {impl_name main, rule mcp.discovery}
+        {impl_name main, rule mcp.error}
+        {impl_name main, rule mcp.languages}
+        {impl_name main, rule mcp.porting}
+        {impl_name main, rule mcp.quick}
+        {impl_name main, rule mcp.refactor}
+        {impl_name main, rule mcp.state}
+        {impl_name main, rule mcp.summary}
+    ), rule_versions_seen (
+        {id mcp, version 0}
+        {id mcp.analyze.execution, version 0}
+        {id mcp.analyze.output, version 0}
+        {id mcp.analyze.validation, version 0}
+        {id mcp.discovery, version 0}
+        {id mcp.error, version 0}
+        {id mcp.languages, version 0}
+        {id mcp.porting, version 0}
+        {id mcp.quick, version 0}
+        {id mcp.refactor, version 0}
+        {id mcp.state, version 0}
+        {id mcp.summary, version 0}
+    )}
+    {id output.cli, covered_rules (
+        cli
+        cli.config-precedence
+        cli.formatting
+        cli.serialization
+        cli.streaming
+        cli.summary-table
+        cli.tree-view
+    ), covered_claims (
+        {impl_name main, rule cli}
+        {impl_name main, rule cli.config-precedence}
+        {impl_name main, rule cli.formatting}
+        {impl_name main, rule cli.serialization}
+        {impl_name main, rule cli.streaming}
+        {impl_name main, rule cli.summary-table}
+        {impl_name main, rule cli.tree-view}
+    ), rule_versions_seen (
+        {id cli, version 0}
+        {id cli.config-precedence, version 0}
+        {id cli.formatting, version 0}
+        {id cli.serialization, version 0}
+        {id cli.streaming, version 0}
+        {id cli.summary-table, version 0}
+        {id cli.tree-view, version 0}
+    )}
+    {id output.machine, covered_rules (
+        output
+        output.analysis-sections
+        output.categories
+        output.classify-precedence
+        output.inline-test-ratio
+    ), covered_claims (
+        {impl_name main, rule output}
+        {impl_name main, rule output.analysis-sections}
+        {impl_name main, rule output.categories}
+        {impl_name main, rule output.classify-precedence}
+        {impl_name main, rule output.inline-test-ratio}
+    ), rule_versions_seen (
+        {id output, version 0}
+        {id output.analysis-sections, version 0}
+        {id output.categories, version 0}
+        {id output.classify-precedence, version 0}
+        {id output.inline-test-ratio, version 0}
+    )}
+)
+
+onboarding {kind @adopt, phase 10}

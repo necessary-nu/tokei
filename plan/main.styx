@@ -1,0 +1,246 @@
+name tokei
+
+source {
+    url "git@github.com:necessary-nu/tokei.git"
+    ref main
+}
+
+children (
+    {
+        id build
+        title "Build and fuzzing infrastructure"
+        kind @chore
+        children (
+            {
+                id build.codegen
+                title "Language table and accuracy test codegen"
+                implements {
+                    main ([spec:tokei:def:build.codegen] [spec:tokei:req:build.codegen.delimiter-sorting-and-tests])
+                }
+            }
+
+            {
+                id build.fuzz
+                title "Parser fuzzing targets"
+                deps (core.parser)
+            }
+        )
+    }
+
+    {
+        id core
+        title "Core counting engine"
+        kind @feat
+        children (
+            {
+                id core.registry
+                title "Language registry and report aggregation"
+                implements {
+                    main (
+                        [spec:tokei:def:registry]
+                        [spec:tokei:def:registry.code-stats]
+                        [spec:tokei:def:registry.language-and-report]
+                        [spec:tokei:req:registry.languages-map-and-total]
+                        [spec:tokei:req:registry.path-detection]
+                        [spec:tokei:req:registry.lookup-apis]
+                        [spec:tokei:sem:registry.sort-reports]
+                        [spec:tokei:req:registry.inaccurate-tracking]
+                    )
+                }
+                deps (build.codegen)
+            }
+
+            {
+                id core.parser
+                title "Syntax counter and embedded language parsers"
+                implements {
+                    main (
+                        [spec:tokei:def:parser]
+                        [spec:tokei:sem:parser.fast-prefix-and-single-line]
+                        [spec:tokei:def:parser.state-machine]
+                        [spec:tokei:req:parser.line-comments-and-fortran]
+                        [spec:tokei:syn:parser.multiline-and-nested-comments]
+                        [spec:tokei:syn:parser.quotes-and-escaping]
+                        [spec:tokei:req:parser.doc-quotes]
+                        [spec:tokei:def:parser.literate-languages]
+                        [spec:tokei:req:parser.embed-markdown]
+                        [spec:tokei:req:parser.embed-rust-doc-comments]
+                        [spec:tokei:req:parser.embed-html-blocks]
+                        [spec:tokei:req:parser.embed-lingua-franca]
+                        [spec:tokei:sem:parser.jupyter]
+                        [spec:tokei:req:parser.styx-ast]
+                    )
+                }
+                deps (core.registry analysis.syntax-tree)
+            }
+
+            {
+                id core.walk
+                title "Filesystem traversal, configuration, and sorting"
+                implements {
+                    main (
+                        [spec:tokei:def:walk]
+                        [spec:tokei:req:walk.traversal-and-ignore]
+                        [spec:tokei:req:walk.config-precedence]
+                        [spec:tokei:req:walk.filter-and-callback]
+                        [spec:tokei:def:walk.sort-and-analysis-options]
+                    )
+                }
+                deps (
+                    core.parser
+                    analysis.fidelity
+                    analysis.entities
+                    analysis.rust-checks
+                )
+            }
+        )
+    }
+
+    {
+        id analysis
+        title "AST-backed code analysis"
+        kind @feat
+        children (
+            {
+                id analysis.syntax-tree
+                title "ntreesitter parser catalog bridge"
+                implements {
+                    main ([spec:tokei:def:syntax-tree] [spec:tokei:req:syntax-tree.catalog-dispatch])
+                }
+                deps (core.registry)
+            }
+
+            {
+                id analysis.fidelity
+                title "Prod/test scope and semantic fidelity classification"
+                implements {
+                    main (
+                        [spec:tokei:def:fidelity]
+                        [spec:tokei:req:fidelity.path-truncation]
+                        [spec:tokei:req:fidelity.aggregation]
+                        [spec:tokei:req:fidelity.path-test-scope]
+                        [spec:tokei:req:fidelity.ast-test-scope]
+                        [spec:tokei:sem:fidelity.semantic-classification]
+                        [spec:tokei:req:fidelity.styx-semantic]
+                        [spec:tokei:req:fidelity.legacy-invariance]
+                    )
+                }
+                deps (analysis.syntax-tree)
+            }
+
+            {
+                id analysis.entities
+                title "Cross-language AST entity counting"
+                implements {
+                    main (
+                        [spec:tokei:def:entities]
+                        [spec:tokei:req:entities.rust]
+                        [spec:tokei:req:entities.js-ts]
+                        [spec:tokei:req:entities.python]
+                        [spec:tokei:sem:entities.aggregation]
+                    )
+                }
+                deps (analysis.syntax-tree)
+            }
+
+            {
+                id analysis.rust-checks
+                title "Rust cyclomatic complexity and AST duplication"
+                implements {
+                    main (
+                        [spec:tokei:def:rust-checks]
+                        [spec:tokei:def:rust-checks.complexity-model]
+                        [spec:tokei:req:rust-checks.complexity-scoring]
+                        [spec:tokei:req:rust-checks.complexity-aggregation]
+                        [spec:tokei:def:rust-checks.duplication-model]
+                        [spec:tokei:req:rust-checks.duplication-grouping]
+                        [spec:tokei:sem:rust-checks.duplication-scoping]
+                    )
+                }
+                deps (analysis.syntax-tree analysis.fidelity)
+            }
+        )
+    }
+
+    {
+        id output
+        title "Classification, CLI, and machine output"
+        kind @feat
+        children (
+            {
+                id output.machine
+                title "File categorization and structured machine output"
+                implements {
+                    main (
+                        [spec:tokei:def:output]
+                        [spec:tokei:def:output.categories]
+                        [spec:tokei:req:output.classify-precedence]
+                        [spec:tokei:sem:output.inline-test-ratio]
+                        [spec:tokei:req:output.analysis-sections]
+                    )
+                }
+                deps (
+                    core.walk
+                    analysis.fidelity
+                    analysis.entities
+                    analysis.rust-checks
+                )
+            }
+
+            {
+                id output.cli
+                title "CLI argument parsing, tree UI, and serialization I/O"
+                implements {
+                    main (
+                        [spec:tokei:def:cli]
+                        [spec:tokei:req:cli.config-precedence]
+                        [spec:tokei:req:cli.serialization]
+                        [spec:tokei:sem:cli.streaming]
+                        [spec:tokei:req:cli.tree-view]
+                        [spec:tokei:req:cli.summary-table]
+                        [spec:tokei:def:cli.formatting]
+                    )
+                }
+                deps (output.machine)
+            }
+        )
+    }
+
+    {
+        id mcp
+        title "MCP server for IDE and agent integration"
+        kind @feat
+        children (
+            {
+                id mcp.server
+                title "MCP stdio server, session cache, and analysis tools"
+                implements {
+                    main (
+                        [spec:tokei:def:mcp]
+                        [spec:tokei:def:mcp.state]
+                        [spec:tokei:req:mcp.error]
+                        [spec:tokei:def:mcp.languages]
+                        [spec:tokei:req:mcp.analyze.validation]
+                        [spec:tokei:req:mcp.analyze.execution]
+                        [spec:tokei:req:mcp.analyze.output]
+                        [spec:tokei:sem:mcp.quick]
+                        [spec:tokei:req:mcp.summary]
+                        [spec:tokei:def:mcp.discovery]
+                        [spec:tokei:sem:mcp.refactor]
+                        [spec:tokei:def:mcp.porting]
+                    )
+                }
+                deps (output.machine)
+            }
+
+            {
+                id mcp.install
+                title "Claude Code and Codex MCP installer"
+                implements {
+                    main ([spec:tokei:req:mcp-install] [spec:tokei:req:mcp-install.claude] [spec:tokei:req:mcp-install.codex])
+                }
+                deps (mcp.server)
+            }
+        )
+    }
+)

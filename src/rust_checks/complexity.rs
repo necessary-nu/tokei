@@ -13,6 +13,7 @@ use crate::{
 /// Cyclomatic complexity information for a single Rust function or method.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:rust-checks.complexity-model]
 pub struct FunctionComplexity {
     /// Function or method name.
     pub name: String,
@@ -31,6 +32,7 @@ pub struct FunctionComplexity {
 /// Summary statistics for a Rust complexity scope bucket.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:rust-checks.complexity-model]
 pub struct ComplexitySummary {
     /// Number of functions in the bucket.
     pub functions: usize,
@@ -43,6 +45,7 @@ pub struct ComplexitySummary {
 }
 
 impl ComplexitySummary {
+    // [spec:tokei:req:rust-checks.complexity-aggregation]
     fn record(&mut self, cyclomatic: u64) {
         self.functions += 1;
         self.total_cyclomatic += cyclomatic;
@@ -50,6 +53,7 @@ impl ComplexitySummary {
         self.average_cyclomatic = self.total_cyclomatic as f64 / self.functions as f64;
     }
 
+    // [spec:tokei:req:rust-checks.complexity-aggregation]
     fn merge(&mut self, other: &Self) {
         if other.functions == 0 {
             return;
@@ -65,6 +69,7 @@ impl ComplexitySummary {
 /// Cyclomatic complexity details for a Rust file or aggregate.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
+// [spec:tokei:def:rust-checks.complexity-model]
 pub struct RustComplexityReport {
     /// Per-scope summary statistics.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -77,10 +82,12 @@ pub struct RustComplexityReport {
 impl RustComplexityReport {
     /// Returns whether the report contains any functions.
     #[must_use]
+    // [spec:tokei:def:rust-checks.complexity-model]
     pub fn is_empty(&self) -> bool {
         self.functions.is_empty()
     }
 
+    // [spec:tokei:req:rust-checks.complexity-scoring]
     fn from_tree(
         path: &Path,
         scope_map: &RustScopeMap,
@@ -113,6 +120,7 @@ impl RustComplexityReport {
         (!report.is_empty()).then_some(report)
     }
 
+    // [spec:tokei:req:rust-checks.complexity-aggregation]
     fn merge(&mut self, other: &Self) {
         for (scope, summary) in &other.summary {
             self.summary.entry(*scope).or_default().merge(summary);
@@ -122,6 +130,7 @@ impl RustComplexityReport {
         self.sort_functions();
     }
 
+    // [spec:tokei:req:rust-checks.complexity-aggregation]
     fn sort_functions(&mut self) {
         self.functions.sort_by(|left, right| {
             right
@@ -141,6 +150,7 @@ struct RustFunctionMetric {
     cyclomatic: u64,
 }
 
+// [spec:tokei:req:rust-checks.complexity-scoring]
 fn collect_rust_functions(
     node: Node<'_>,
     source: &[u8],
@@ -167,12 +177,14 @@ fn collect_rust_functions(
     }
 }
 
+// [spec:tokei:req:rust-checks.complexity-scoring]
 fn rust_cyclomatic(function: Node<'_>) -> u64 {
     let mut complexity = 1;
     count_rust_decisions(function, &mut complexity);
     complexity
 }
 
+// [spec:tokei:req:rust-checks.complexity-scoring]
 fn count_rust_decisions(node: Node<'_>, complexity: &mut u64) {
     if matches!(
         node.kind(),
@@ -195,6 +207,7 @@ fn count_rust_decisions(node: Node<'_>, complexity: &mut u64) {
 
 /// Analyze a Rust source file for cyclomatic complexity.
 #[must_use]
+// [spec:tokei:req:rust-checks.complexity-scoring]
 pub fn analyze_rust_complexity(path: &Path, source: &[u8]) -> Option<RustComplexityReport> {
     let scope_map = rust_scope_map(path, source)?;
     let tree = parse_tree(LanguageType::Rust, source)?;
@@ -204,12 +217,14 @@ pub fn analyze_rust_complexity(path: &Path, source: &[u8]) -> Option<RustComplex
 
 /// Aggregate complexity from the reports contained in a language.
 #[must_use]
+// [spec:tokei:req:rust-checks.complexity-aggregation]
 pub fn aggregate_language_complexity(language: &Language) -> Option<RustComplexityReport> {
     aggregate_report_complexity(language.reports.iter())
 }
 
 /// Aggregate complexity from an iterator of reports.
 #[must_use]
+// [spec:tokei:req:rust-checks.complexity-aggregation]
 pub fn aggregate_report_complexity<'a, I>(reports: I) -> Option<RustComplexityReport>
 where
     I: IntoIterator<Item = &'a Report>,

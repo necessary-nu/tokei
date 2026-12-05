@@ -59,6 +59,7 @@ mod config {
     }
     */
 
+    // [spec:tokei:req:parser.doc-quotes/test]
     #[test]
     fn treating_comments_as_code() {
         let mut languages = Languages::new();
@@ -85,4 +86,20 @@ mod config {
     }
 }
 
+// [spec:tokei:def:build.codegen]
+// [spec:tokei:def:build.codegen/test]
+// [spec:tokei:req:build.codegen.delimiter-sorting-and-tests/test]
+// [spec:tokei:def:registry.code-stats/test]
+// [spec:tokei:def:registry.language-and-report/test]
+// [spec:tokei:req:registry.path-detection/test]
+// [spec:tokei:def:parser/test]
+// [spec:tokei:sem:parser.fast-prefix-and-single-line/test]
+// [spec:tokei:def:parser.state-machine/test]
+// [spec:tokei:req:parser.line-comments-and-fortran/test]
+// [spec:tokei:syn:parser.multiline-and-nested-comments/test]
+// [spec:tokei:syn:parser.quotes-and-escaping/test]
+// [spec:tokei:def:parser.literate-languages/test]
+// [spec:tokei:req:parser.embed-markdown/test]
+// [spec:tokei:req:parser.embed-rust-doc-comments/test]
+// [spec:tokei:req:parser.embed-html-blocks/test]
 include!(concat!(env!("OUT_DIR"), "/tests.rs"));

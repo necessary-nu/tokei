@@ -71,6 +71,8 @@ where
     })
 }
 
+// [spec:tokei:def:cli]
+// [spec:tokei:def:cli.formatting]
 #[non_exhaustive]
 #[derive(Debug, Copy, Clone)]
 pub enum NumberFormatStyle {
@@ -117,6 +119,7 @@ impl NumberFormatStyle {
         }
     }
 
+    // [spec:tokei:def:cli.formatting]
     pub fn get_format(self) -> Result<num_format::CustomFormat, num_format::Error> {
         num_format::CustomFormat::builder()
             .grouping(num_format::Grouping::Standard)
@@ -126,6 +129,7 @@ impl NumberFormatStyle {
 }
 
 /// The terminal tree depth to render.
+// [spec:tokei:def:cli]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TerminalDepth {
     /// Choose a sensible depth based on the number of discovered files.
@@ -142,6 +146,7 @@ impl Default for TerminalDepth {
     }
 }
 
+// [spec:tokei:req:cli.tree-view]
 impl FromStr for TerminalDepth {
     type Err = String;
 
@@ -158,6 +163,7 @@ impl FromStr for TerminalDepth {
     }
 }
 
+// [spec:tokei:req:cli.tree-view]
 impl From<FidelityDepth> for TerminalDepth {
     fn from(value: FidelityDepth) -> Self {
         match value {
@@ -174,6 +180,7 @@ enum ResolvedDepth {
 }
 
 impl TerminalDepth {
+    // [spec:tokei:req:cli.tree-view]
     fn resolve(self, files: usize) -> ResolvedDepth {
         match self {
             Self::Auto => {
@@ -195,6 +202,7 @@ impl TerminalDepth {
 // Printer
 // ---------------------------------------------------------------------------
 
+// [spec:tokei:def:cli]
 pub struct Printer<W> {
     writer: W,
     depth: TerminalDepth,
@@ -226,6 +234,7 @@ impl<W> Printer<W> {
 }
 
 impl<W: Write> Printer<W> {
+    // [spec:tokei:req:cli.tree-view]
     pub fn print_inaccuracy_warning(&mut self) -> io::Result<()> {
         writeln!(
             self.writer,
@@ -234,6 +243,7 @@ impl<W: Write> Printer<W> {
         )
     }
 
+    // [spec:tokei:req:cli.tree-view]
     pub fn print_tree(
         &mut self,
         inputs: &[&str],
@@ -295,6 +305,7 @@ impl<W: Write> Printer<W> {
         ]);
 
         // -- Build and render the table --------------------------------------
+        // [spec:tokei:req:cli.summary-table]
         let mut table = builder.build();
         table
             .with(Style::empty().top('━').bottom('━').horizontals([
@@ -311,6 +322,7 @@ impl<W: Write> Printer<W> {
         Ok(())
     }
 
+    // [spec:tokei:req:cli.tree-view]
     fn push_tree_rows(
         &self,
         builder: &mut Builder,
@@ -326,6 +338,7 @@ impl<W: Write> Printer<W> {
         };
 
         // Badges: files get their language; directories get all languages in prevalence order.
+        // [spec:tokei:def:cli.formatting]
         let badges = if self.compact {
             String::new()
         } else {
@@ -421,6 +434,7 @@ impl<W: Write> Printer<W> {
         }
     }
 
+    // [spec:tokei:req:cli.summary-table]
     fn push_language_rows(
         &self,
         builder: &mut Builder,
@@ -470,6 +484,7 @@ impl<W: Write> Printer<W> {
         }
     }
 
+    // [spec:tokei:req:cli.summary-table]
     fn push_language_children(
         &self,
         builder: &mut Builder,
@@ -534,6 +549,7 @@ impl<W: Write> Printer<W> {
         nodes
     }
 
+    // [spec:tokei:req:cli.summary-table]
     fn compare_nodes(&self, left: &RenderNode, right: &RenderNode) -> Ordering {
         let kind_cmp = match (left.kind, right.kind) {
             (NodeKind::Directory, NodeKind::File) => Ordering::Less,
@@ -565,6 +581,7 @@ impl<W: Write> Printer<W> {
         left.label.cmp(&right.label)
     }
 
+    // [spec:tokei:def:cli.formatting]
     fn fmt(&self, value: usize) -> String {
         if value == 0 {
             "-".dimmed().to_string()
@@ -575,6 +592,7 @@ impl<W: Write> Printer<W> {
 }
 
 /// Returns a GitHub-style colored badge for a language type.
+// [spec:tokei:def:cli.formatting]
 fn lang_badge(lang: LanguageType) -> String {
     let name = lang.name();
     // GitHub linguist colors (bg_r, bg_g, bg_b, fg_r, fg_g, fg_b).
@@ -617,6 +635,7 @@ fn lang_badge(lang: LanguageType) -> String {
     format!("{}", name.truecolor(fr, fg, fb).on_truecolor(br, bg, bb))
 }
 
+// [spec:tokei:req:cli.summary-table]
 fn header_row(label: &str) -> [String; 6] {
     [
         format!("{}", label.bold().blue()),
@@ -772,6 +791,7 @@ struct RootSpec {
 // Tree building
 // ---------------------------------------------------------------------------
 
+// [spec:tokei:req:cli.tree-view]
 fn build_render_roots(
     inputs: &[&str],
     languages: &Languages,
@@ -854,6 +874,7 @@ fn build_duplication_index(
     index
 }
 
+// [spec:tokei:req:cli.tree-view]
 fn match_root(report_path: &Path, specs: &[RootSpec]) -> Option<usize> {
     specs
         .iter()
@@ -869,6 +890,7 @@ fn match_root(report_path: &Path, specs: &[RootSpec]) -> Option<usize> {
         .map(|(index, _)| index)
 }
 
+// [spec:tokei:req:cli.tree-view]
 fn insert_report(root: &mut RenderNode, spec: &RootSpec, report_path: &Path, metrics: TreeMetrics) {
     root.metrics.merge(&metrics);
 
@@ -902,6 +924,7 @@ fn insert_report(root: &mut RenderNode, spec: &RootSpec, report_path: &Path, met
     }
 }
 
+// [spec:tokei:req:cli.tree-view]
 fn report_metrics(
     language: LanguageType,
     report: &Report,
@@ -963,6 +986,7 @@ fn report_metrics(
     metrics
 }
 
+// [spec:tokei:req:cli.tree-view]
 fn normalize_path(cwd: &Path, path: &Path) -> PathBuf {
     let joined = if path.is_absolute() {
         path.to_path_buf()

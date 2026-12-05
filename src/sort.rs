@@ -3,6 +3,7 @@ use std::{borrow::Cow, str::FromStr};
 use serde::de::{self, Deserialize, Deserializer};
 
 /// Used for sorting languages.
+// [spec:tokei:def:walk.sort-and-analysis-options]
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Sort {
     /// Sort by number blank lines.
@@ -17,6 +18,7 @@ pub enum Sort {
     Lines,
 }
 
+// [spec:tokei:def:walk.sort-and-analysis-options]
 impl FromStr for Sort {
     type Err = String;
 
@@ -37,6 +39,7 @@ impl FromStr for Sort {
     }
 }
 
+// [spec:tokei:def:walk.sort-and-analysis-options]
 impl<'de> Deserialize<'de> for Sort {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where

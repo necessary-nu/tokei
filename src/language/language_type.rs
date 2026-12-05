@@ -29,8 +29,13 @@ use serde::Serialize;
 
 use self::LanguageType::*;
 
+// [spec:tokei:def:build.codegen]
+// [spec:tokei:def:registry]
+// [spec:tokei:req:registry.path-detection]
+// [spec:tokei:req:registry.lookup-apis]
 include!(concat!(env!("OUT_DIR"), "/language_type.rs"));
 
+// [spec:tokei:def:registry]
 impl Serialize for LanguageType {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -43,6 +48,7 @@ impl Serialize for LanguageType {
 impl LanguageType {
     /// Parses a given [`Path`] using the [`LanguageType`]. Returning [`Report`]
     /// on success and giving back ownership of [`PathBuf`] on error.
+    // [spec:tokei:def:parser]
     pub fn parse(self, path: PathBuf, config: &Config) -> Result<Report, (io::Error, PathBuf)> {
         let text = Self::read_path(&path)?;
         let mut stats = Report::new(path);
@@ -72,6 +78,8 @@ impl LanguageType {
     }
 
     /// Parses a given [`Path`] and attaches the requested extended analyses.
+    // [spec:tokei:def:parser]
+    // [spec:tokei:def:walk.sort-and-analysis-options]
     pub fn parse_with_analysis(
         self,
         path: PathBuf,
@@ -104,15 +112,19 @@ impl LanguageType {
     }
 
     /// Parses the text provided as the given [`LanguageType`].
+    // [spec:tokei:def:parser]
     pub fn parse_from_str<A: AsRef<str>>(self, text: A, config: &Config) -> CodeStats {
         self.parse_from_slice(text.as_ref().as_bytes(), config)
     }
 
     /// Parses the bytes provided as the given [`LanguageType`].
+    // [spec:tokei:def:parser]
     pub fn parse_from_slice<A: AsRef<[u8]>>(self, text: A, config: &Config) -> CodeStats {
         self.parse_from_slice_with_metrics(text, config, false).0
     }
 
+    // [spec:tokei:def:parser]
+    // [spec:tokei:sem:parser.fast-prefix-and-single-line]
     fn parse_from_slice_with_metrics<A: AsRef<[u8]>>(
         self,
         text: A,
@@ -197,9 +209,11 @@ impl LanguageType {
                             // FORTRAN has a rule where it only counts as a comment if it's the
                             // first character in the column, so removing starting whitespace
                             // could cause a miscount.
+                            // [spec:tokei:req:parser.line-comments-and-fortran]
                             let line = if is_fortran { line } else { line.trim() };
                             if line.trim().is_empty() {
                                 (1, 0, 0)
+                            // [spec:tokei:def:parser.literate-languages]
                             } else if is_literate
                                 || comments.iter().any(|c| line.starts_with(c.as_bytes()))
                             {
@@ -260,6 +274,7 @@ impl LanguageType {
             // FORTRAN has a rule where it only counts as a comment if it's the
             // first character in the column, so removing starting whitespace
             // could cause a miscount.
+            // [spec:tokei:req:parser.line-comments-and-fortran]
             let line = if syntax.shared.is_fortran {
                 raw_line
             } else {
@@ -267,6 +282,7 @@ impl LanguageType {
             };
             trace!("{}", String::from_utf8_lossy(line));
 
+            // [spec:tokei:sem:parser.fast-prefix-and-single-line]
             if syntax.try_perform_single_line_analysis(line, &mut stats) {
                 if !line.trim().is_empty()
                     && !syntax.shared.important_syntax.is_match(line)
@@ -287,6 +303,7 @@ impl LanguageType {
                 continue;
             }
 
+            // [spec:tokei:req:parser.doc-quotes]
             let started_in_comments = !syntax.stack.is_empty()
                 || (config.treat_doc_strings_as_comments == Some(true)
                     && syntax.quote.is_some()
@@ -300,20 +317,24 @@ impl LanguageType {
                         stats: blob,
                     }) => {
                         match language {
+                            // [spec:tokei:req:parser.embed-markdown]
                             LanguageContext::Markdown { balanced, language } => {
                                 // Add the lines for the code fences.
                                 stats.comments += if balanced { 2 } else { 1 };
                                 // Add the code inside the fence to the stats.
                                 *stats.blobs.entry(language).or_default() += blob;
                             }
+                            // [spec:tokei:req:parser.embed-rust-doc-comments]
                             LanguageContext::Rust => {
                                 // Add all the markdown blobs.
                                 *stats.blobs.entry(LanguageType::Markdown).or_default() += blob;
                             }
+                            // [spec:tokei:req:parser.embed-lingua-franca]
                             LanguageContext::LinguaFranca => {
                                 let child_lang = syntax.get_lf_target_language();
                                 *stats.blobs.entry(child_lang).or_default() += blob;
                             }
+                            // [spec:tokei:req:parser.embed-html-blocks]
                             LanguageContext::Html { language } => {
                                 stats.code += 1;
                                 Self::push_code_line(
@@ -334,6 +355,7 @@ impl LanguageType {
                 };
             trace!("{}", String::from_utf8_lossy(line));
 
+            // [spec:tokei:def:parser.literate-languages]
             if syntax.shared.is_literate
                 || syntax.line_is_comment(line, config, ended_with_comments, started_in_comments)
             {
@@ -356,6 +378,7 @@ impl LanguageType {
         (stats, code_lines)
     }
 
+    // [spec:tokei:def:parser]
     fn read_path(path: &PathBuf) -> Result<Vec<u8>, (io::Error, PathBuf)> {
         let f = match File::open(path) {
             Ok(f) => f,
@@ -378,6 +401,8 @@ impl LanguageType {
             .map(|offset| start + offset)
     }
 
+    // [spec:tokei:sem:parser.fast-prefix-and-single-line]
+    // [spec:tokei:def:parser.literate-languages]
     fn collect_simple_code_lines(
         lines: &[u8],
         is_fortran: bool,
@@ -442,6 +467,7 @@ impl LanguageType {
         }
     }
 
+    // [spec:tokei:sem:parser.jupyter]
     fn parse_jupyter(&self, json: &[u8], config: &Config) -> Option<CodeStats> {
         #[derive(Deserialize)]
         struct Jupyter {
@@ -511,6 +537,7 @@ impl LanguageType {
         Some(jupyter_stats)
     }
 
+    // [spec:tokei:req:parser.styx-ast]
     fn parse_styx(
         &self,
         text: &[u8],
@@ -702,6 +729,7 @@ impl LanguageType {
 
     /// The embedded language in LF is declared in a construct that looks like this: `target C;`, `target Python`.
     /// This is the first thing in the file (although there may be comments before).
+    // [spec:tokei:req:parser.embed-lingua-franca]
     fn find_lf_target_language(&self, bytes: &[u8]) -> Option<LanguageType> {
         use regex::bytes::Regex;
         static LF_TARGET_REGEX: Lazy<Regex> =
@@ -729,6 +757,8 @@ mod tests {
 
     use std::{fs, path::Path};
 
+    // [spec:tokei:def:registry/test]
+    // [spec:tokei:syn:parser.multiline-and-nested-comments/test]
     #[test]
     fn rust_allows_nested() {
         assert!(LanguageType::Rust.allows_nested());
@@ -744,6 +774,7 @@ mod tests {
         );
     }
 
+    // [spec:tokei:sem:parser.jupyter/test]
     #[test]
     fn jupyter_notebook_has_correct_totals() {
         let sample_notebook =
@@ -756,6 +787,7 @@ mod tests {
         assert_stats(&stats, 115, 528, 333);
     }
 
+    // [spec:tokei:req:parser.embed-lingua-franca/test]
     #[test]
     fn lf_embedded_language_is_counted() {
         let file_text =
@@ -770,6 +802,7 @@ mod tests {
         assert_stats(rust_stats, 2, 5, 1);
     }
 
+    // [spec:tokei:req:parser.styx-ast/test]
     #[test]
     fn styx_embedded_heredoc_language_is_counted() {
         let file_text =
@@ -784,6 +817,7 @@ mod tests {
         assert_stats(rust_stats, 1, 3, 1);
     }
 
+    // [spec:tokei:req:parser.styx-ast/test]
     #[test]
     fn styx_raw_strings_and_doc_comments() {
         let source = "\

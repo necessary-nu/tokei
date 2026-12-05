@@ -22,6 +22,7 @@ use crate::{
     input::add_input,
 };
 
+// [spec:tokei:def:cli]
 fn main() -> Result<(), Box<dyn Error>> {
     let mut cli = Cli::from_args();
 
@@ -32,6 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let config = cli.override_config(Config::from_config_files());
     let mut languages = Languages::new();
 
+    // [spec:tokei:req:cli.serialization]
     if let Some(input) = cli.file_input() {
         if !add_input(input, &mut languages) {
             Cli::print_input_parse_failure(input);
@@ -45,6 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(str::to_owned)
         .collect::<Vec<_>>();
 
+    // [spec:tokei:req:cli.config-precedence]
     for path in &input {
         if ::std::fs::metadata(path).is_err() {
             eprintln!("Error: '{}' not found.", path);
@@ -52,6 +55,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
 
+    // [spec:tokei:req:cli.config-precedence]
     let columns = cli
         .columns
         .or(config.columns)
@@ -59,6 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .unwrap_or(FALLBACK_ROW_LEN)
         .max(FALLBACK_ROW_LEN);
 
+    // [spec:tokei:sem:cli.streaming]
     if cli.streaming == Some(crate::cli::Streaming::Simple) {
         println!(
             "#{:^LANGUAGE_COLUMN_WIDTH$} {:^PATH_COLUMN_WIDTH$} {:^LINES_COLUMN_WIDTH$} {:^CODE_COLUMN_WIDTH$} {:^COMMENTS_COLUMN_WIDTH$} {:^BLANKS_COLUMN_WIDTH$}",
@@ -90,6 +95,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         languages.get_statistics(&input, &cli.ignored_directories(), &config);
     }
+    // [spec:tokei:sem:cli.streaming]
     if config.for_each_fn.is_some() {
         process::exit(0);
     }
@@ -109,6 +115,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         None
     };
 
+    // [spec:tokei:req:cli.serialization]
     if let Some(format) = cli.output {
         print!(
             "{}",
@@ -133,6 +140,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         cli.number_format,
     );
 
+    // [spec:tokei:req:cli.tree-view]
     if languages.iter().any(|(_, lang)| lang.inaccurate) {
         printer.print_inaccuracy_warning()?;
     }

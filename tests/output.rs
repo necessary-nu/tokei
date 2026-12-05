@@ -76,6 +76,10 @@ pub fn duplicate_sum(items: &[i32]) -> i32 {
     tempdir
 }
 
+// [spec:tokei:def:output/test]
+// [spec:tokei:def:output.categories/test]
+// [spec:tokei:req:output.analysis-sections/test]
+// [spec:tokei:def:walk.sort-and-analysis-options/test]
 #[test]
 fn machine_output_includes_analysis_sections() {
     let tempdir = fixture_project();
