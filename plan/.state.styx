@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-05T15:28:19.882924Z
+last_sync_at 2026-12-05T15:28:48.198703Z
 
 rule_versions (
     {id build.codegen, version 0}
@@ -381,7 +381,7 @@ impl_evidence (
         {id cli, version 0}
         {id cli.config-precedence, version 0}
         {id cli.formatting, version 0}
-        {id cli.serialization, version 1}
+        {id cli.serialization, version 2}
         {id cli.streaming, version 0}
         {id cli.summary-table, version 1}
         {id cli.tree-view, version 1}
