@@ -9,10 +9,10 @@ This specification defines Tokei's AST-based entity counting data model, per-lan
 
 ## Per-Language Entity Extraction
 
-> [spec:tokei:req:entities.rust]
+> [spec:tokei:req:entities.rust+1]
 > When walking named AST nodes for `LanguageType::Rust`, `collect_rust_entities` MUST record detailed and normalized counts as follows:
-> - `function_item`: increment detailed `"functions"` and `normalized.functions`; additionally increment detailed `"tests"` and `normalized.tests` when the file path matches Rust test-path conventions (`/tests/`, `\tests\`, or filename ending in `_test.rs`) or the node's UTF-8 text contains `#[test]`, `#[bench]`, or `tokio::test`.
-> - `mod_item`: increment detailed `"modules"` and `normalized.modules`; additionally increment detailed `"test_modules"` when the file path matches Rust test-path conventions or the node's UTF-8 text contains `cfg(test)` or `mod tests`.
+> - `function_item`: increment detailed `"functions"` and `normalized.functions`; additionally increment detailed `"tests"` and `normalized.tests` when the file path matches Rust test-path conventions (`/tests/`, `\tests\`, or filename ending in `_test.rs`) or an attached `attribute_item` contains `#[test]`, `#[bench]`, or `tokio::test` (without matching doc comments or function body text).
+> - `mod_item`: increment detailed `"modules"` and `normalized.modules`; additionally increment detailed `"test_modules"` when the file path matches Rust test-path conventions, the module's `name` is `"tests"`, or an attached `attribute_item` / `inner_attribute_item` contains `cfg(test)`.
 > - `struct_item` (`"structs"`), `enum_item` (`"enums"`), `union_item` (`"unions"`), `trait_item` (`"traits"`), and `type_item` (`"type_aliases"`): increment their respective detailed keys and `normalized.types`.
 > - `impl_item` (`"impls"`), `const_item` (`"consts"`), and `static_item` (`"statics"`): increment only their detailed keys without modifying `normalized`.
 

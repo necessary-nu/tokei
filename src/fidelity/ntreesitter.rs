@@ -2,19 +2,25 @@ use std::{collections::BTreeMap, path::Path};
 
 use ntreesitter_runtime::Node;
 
-use crate::{syntax_tree::parse_tree, LanguageType};
+use crate::{
+    syntax_tree::{
+        is_js_callee, parse_tree, path_is_test_for_lang, rust_item_has_attr, rust_item_start_row,
+        walk,
+    },
+    LanguageType,
+};
 
 use super::{CodeLineMetric, FidelityMode, FidelityTree, Scope, SemanticKind};
 
 /// A per-line scope map for Rust source.
 #[derive(Clone, Debug)]
-// [spec:tokei:req:fidelity.ast-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope+1]
 pub(crate) struct RustScopeMap {
     scopes: Vec<Scope>,
 }
 
 impl RustScopeMap {
-    // [spec:tokei:req:fidelity.ast-test-scope]
+    // [spec:tokei:req:fidelity.ast-test-scope+1]
     pub(crate) fn scope_for_span(&self, start_line: usize, end_line: usize) -> Scope {
         let start = start_line.saturating_sub(1);
         let end = end_line.saturating_sub(1);
@@ -38,7 +44,7 @@ impl RustScopeMap {
 
 // [spec:tokei:req:fidelity.legacy-invariance]
 // [spec:tokei:req:fidelity.path-test-scope]
-// [spec:tokei:req:fidelity.ast-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope+1]
 pub(crate) fn classify_report(
     language: LanguageType,
     path: &Path,
@@ -52,10 +58,9 @@ pub(crate) fn classify_report(
 
     let tree = parse_tree(language, source)?;
     let root = tree.root_node();
-    let rust_scopes = (language == LanguageType::Rust)
-        .then(|| rust_scope_map(path, source))
-        .flatten();
-    let default_scope = if path_is_test(language, path) {
+    let rust_scopes =
+        (language == LanguageType::Rust).then(|| rust_scope_map_from_tree(path, root, source));
+    let default_scope = if path_is_test_for_lang(language, path) {
         Scope::Test
     } else {
         Scope::Prod
@@ -87,12 +92,15 @@ pub(crate) fn classify_report(
 }
 
 // [spec:tokei:req:fidelity.path-test-scope]
-// [spec:tokei:req:fidelity.ast-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope+1]
 pub(crate) fn rust_scope_map(path: &Path, source: &[u8]) -> Option<RustScopeMap> {
     let tree = parse_tree(LanguageType::Rust, source)?;
-    let root = tree.root_node();
+    Some(rust_scope_map_from_tree(path, tree.root_node(), source))
+}
+
+fn rust_scope_map_from_tree(path: &Path, root: Node<'_>, source: &[u8]) -> RustScopeMap {
     let mut scopes = vec![
-        if path_is_test(LanguageType::Rust, path) {
+        if path_is_test_for_lang(LanguageType::Rust, path) {
             Scope::Test
         } else {
             Scope::Prod
@@ -102,61 +110,16 @@ pub(crate) fn rust_scope_map(path: &Path, source: &[u8]) -> Option<RustScopeMap>
 
     walk(root, &mut |node| {
         if node.is_named() && rust_is_test_node(node, source) {
-            mark_line_scope_range(&mut scopes, node_row_range(node), Scope::Test);
+            let (_, end) = node_row_range(node);
+            let start = rust_item_start_row(node);
+            mark_line_scope_range(&mut scopes, (start, end), Scope::Test);
         }
     });
 
-    Some(RustScopeMap { scopes })
+    RustScopeMap { scopes }
 }
 
-// [spec:tokei:req:fidelity.path-test-scope]
-fn path_is_test(language: LanguageType, path: &Path) -> bool {
-    let path = path.to_string_lossy().to_ascii_lowercase();
-    let filename = path
-        .rsplit(std::path::MAIN_SEPARATOR)
-        .next()
-        .unwrap_or(path.as_str());
-
-    match language {
-        LanguageType::Rust => {
-            path.contains("/tests/") || path.contains("\\tests\\") || filename.ends_with("_test.rs")
-        }
-        LanguageType::JavaScript | LanguageType::TypeScript | LanguageType::Tsx => {
-            path.contains("/__tests__/")
-                || path.contains("\\__tests__\\")
-                || path.contains("/tests/")
-                || path.contains("\\tests\\")
-                || path.contains("/test/")
-                || path.contains("\\test\\")
-                || filename.ends_with(".test.js")
-                || filename.ends_with(".test.jsx")
-                || filename.ends_with(".test.ts")
-                || filename.ends_with(".test.tsx")
-                || filename.ends_with(".spec.js")
-                || filename.ends_with(".spec.jsx")
-                || filename.ends_with(".spec.ts")
-                || filename.ends_with(".spec.tsx")
-        }
-        LanguageType::Python => {
-            path.contains("/tests/")
-                || path.contains("\\tests\\")
-                || filename.starts_with("test_")
-                || filename.ends_with("_test.py")
-        }
-        LanguageType::Styx => {
-            path.contains("/tests/")
-                || path.contains("\\tests\\")
-                || path.contains("/test/")
-                || path.contains("\\test\\")
-                || filename.ends_with("_test.styx")
-                || filename.ends_with(".test.styx")
-                || filename.ends_with(".spec.styx")
-        }
-        _ => false,
-    }
-}
-
-// [spec:tokei:req:fidelity.ast-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope+1]
 fn mark_test_scopes(
     language: LanguageType,
     root: Node<'_>,
@@ -170,7 +133,6 @@ fn mark_test_scopes(
         }
 
         let is_test = match language {
-            LanguageType::Rust => rust_is_test_node(node, source),
             LanguageType::JavaScript | LanguageType::TypeScript | LanguageType::Tsx => {
                 js_like_is_test_node(node, source)
             }
@@ -184,22 +146,17 @@ fn mark_test_scopes(
     });
 }
 
-// [spec:tokei:req:fidelity.ast-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope+1]
 fn rust_is_test_node(node: Node<'_>, source: &[u8]) -> bool {
-    match node.kind() {
-        "function_item" | "mod_item" => node.utf8_text(source).ok().is_some_and(|text| {
-            text.contains("#[test]")
-                || text.contains("#[bench]")
-                || text.contains("cfg(test)")
-                || text.contains("tokio::test")
-                || text.contains("rstest")
-        }),
-        _ => false,
-    }
+    const RUST_TEST_MARKERS: &[&str] =
+        &["#[test]", "#[bench]", "cfg(test)", "tokio::test", "rstest"];
+    matches!(node.kind(), "function_item" | "mod_item")
+        && rust_item_has_attr(node, source, RUST_TEST_MARKERS)
 }
 
-// [spec:tokei:req:fidelity.ast-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope+1]
 fn js_like_is_test_node(node: Node<'_>, source: &[u8]) -> bool {
+    const CALLEES: &[&str] = &["test", "it", "describe", "suite"];
     if node.kind() != "call_expression" {
         return false;
     }
@@ -207,20 +164,10 @@ fn js_like_is_test_node(node: Node<'_>, source: &[u8]) -> bool {
     node.child_by_field_name("function")
         .or_else(|| node.named_child(0))
         .and_then(|child| child.utf8_text(source).ok())
-        .is_some_and(is_js_test_callee)
+        .is_some_and(|name| is_js_callee(name, CALLEES))
 }
 
-fn is_js_test_callee(name: &str) -> bool {
-    const CALLEES: [&str; 4] = ["test", "it", "describe", "suite"];
-
-    CALLEES.iter().any(|callee| {
-        name == *callee
-            || name.starts_with(&format!("{callee}."))
-            || name.ends_with(&format!(".{callee}"))
-    })
-}
-
-// [spec:tokei:req:fidelity.ast-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope+1]
 fn python_is_test_node(node: Node<'_>, source: &[u8]) -> bool {
     match node.kind() {
         "function_definition" => node
@@ -340,21 +287,23 @@ fn js_like_semantic_kind(
     match node.kind() {
         "import_statement" | "import_declaration" => Some(SemanticKind::Imports),
         "export_statement" => {
+            const DECL_PREFIXES: &[&str] = &[
+                "export function",
+                "export class",
+                "export enum",
+                "export interface",
+                "export type",
+                "export const",
+                "export let",
+                "export var",
+            ];
             let text = node.utf8_text(source).ok()?;
             if text.contains(" from ")
                 || text.starts_with("export {")
                 || text.starts_with("export *")
             {
                 Some(SemanticKind::Imports)
-            } else if text.starts_with("export function")
-                || text.starts_with("export class")
-                || text.starts_with("export enum")
-                || text.starts_with("export interface")
-                || text.starts_with("export type")
-                || text.starts_with("export const")
-                || text.starts_with("export let")
-                || text.starts_with("export var")
-            {
+            } else if DECL_PREFIXES.iter().any(|prefix| text.starts_with(prefix)) {
                 Some(SemanticKind::Declarations)
             } else {
                 None
@@ -498,7 +447,7 @@ fn styx_semantic_kind(node: Node<'_>) -> Option<SemanticKind> {
     }
 }
 
-// [spec:tokei:req:fidelity.ast-test-scope]
+// [spec:tokei:req:fidelity.ast-test-scope+1]
 fn node_row_range(node: Node<'_>) -> (usize, usize) {
     let start = node.start_position().row;
     let end = node.end_position().row;
@@ -511,19 +460,35 @@ fn node_row_range(node: Node<'_>) -> (usize, usize) {
     (start, end)
 }
 
-fn walk(node: Node<'_>, visit: &mut impl FnMut(Node<'_>)) {
-    visit(node);
-
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        walk(child, visit);
-    }
-}
-
 fn source_line_count(source: &[u8]) -> usize {
     if source.is_empty() {
         0
     } else {
         source.iter().filter(|byte| **byte == b'\n').count() + 1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // [spec:tokei:req:fidelity.ast-test-scope+1/test]
+    #[test]
+    fn rust_scope_matches_test_attrs_only() {
+        let source = br##"
+/// Checks `#[cfg(test)]` and `#[test]` markers.
+pub fn detector(text: &str) -> bool {
+    text.contains("#[test]") || text.contains("cfg(test)")
+}
+
+#[test]
+fn standalone_unit_test() {
+    assert!(detector("#[test]"));
+}
+"##;
+        let map = rust_scope_map(Path::new("src/detector.rs"), source).expect("rust scope map");
+        assert_eq!(map.scope_for_span(3, 5), Scope::Prod);
+        assert_eq!(map.scope_for_span(7, 10), Scope::Test);
+        assert_eq!(map.scope_for_line_index(6), Scope::Test);
     }
 }

@@ -167,7 +167,7 @@ fn complexity_keeps_legacy_counts_stable() {
 // [spec:tokei:def:rust-checks.complexity-model/test]
 // [spec:tokei:req:rust-checks.complexity-scoring/test]
 // [spec:tokei:req:rust-checks.complexity-aggregation/test]
-// [spec:tokei:req:fidelity.ast-test-scope/test]
+// [spec:tokei:req:fidelity.ast-test-scope+1/test]
 fn rust_complexity_reports_scores_and_scopes() {
     let tempdir = complexity_project();
     let mut languages = Languages::new();

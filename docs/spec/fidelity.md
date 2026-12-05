@@ -25,9 +25,9 @@ This specification defines Tokei's AST-aware fidelity reporting model, path-tree
 > - `Styx`: path contains `/tests/`, `\tests\`, `/test/`, or `\test\`, or filename ends with `_test.styx`, `.test.styx`, or `.spec.styx`.
 > - All other `LanguageType` variants MUST default to `Scope::Prod`.
 
-> [spec:tokei:req:fidelity.ast-test-scope]
+> [spec:tokei:req:fidelity.ast-test-scope+1]
 > When walking named AST nodes, lines within the inclusive row span of a recognized test node—decrementing the end row by one when `end_position().column == 0` and `end > start`—MUST be marked `Scope::Test`:
-> - `Rust`: `function_item` or `mod_item` nodes whose UTF-8 source text contains `#[test]`, `#[bench]`, `cfg(test)`, `tokio::test`, or `rstest`. `rust_scope_map` MUST build a per-line `RustScopeMap` sized to `source_line_count(source).max(1)` lines whose `scope_for_span(start_line, end_line)` (1-based inclusive) returns `Scope::Test` if any line in the span is `Scope::Test` and `Scope::Prod` otherwise; `classify_report` MUST obtain Rust line scopes from `rust_scope_map`.
+> - `Rust`: `function_item` or `mod_item` nodes whose attached `attribute_item` (or `mod_item` body `inner_attribute_item`) nodes contain `#[test]`, `#[bench]`, `cfg(test)`, `tokio::test`, or `rstest`, without matching text inside doc comments or function/module bodies. `rust_scope_map` MUST build a per-line `RustScopeMap` sized to `source_line_count(source).max(1)` lines whose `scope_for_span(start_line, end_line)` (1-based inclusive) returns `Scope::Test` if any line in the span is `Scope::Test` and `Scope::Prod` otherwise; `classify_report` MUST obtain Rust line scopes from `rust_scope_map` (reusing its parsed tree).
 > - `JavaScript`, `TypeScript`, and `Tsx`: `call_expression` nodes whose `function` field (or first named child) matches `"test"`, `"it"`, `"describe"`, or `"suite"` exactly, with a `<callee>.` prefix, or with a `.<callee>` suffix.
 > - `Python`: `function_definition` nodes whose `name` field starts with `"test_"`, or `class_definition` nodes whose `name` field starts with `"Test"` or whose first source line contains `"TestCase"`.
 

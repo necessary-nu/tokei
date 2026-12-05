@@ -62,7 +62,7 @@ fn legacy_counts_stay_stable_when_fidelity_is_enabled() {
 
 #[test]
 // [spec:tokei:def:fidelity/test]
-// [spec:tokei:req:fidelity.ast-test-scope/test]
+// [spec:tokei:req:fidelity.ast-test-scope+1/test]
 // [spec:tokei:sem:fidelity.semantic-classification/test]
 fn rust_fidelity_splits_prod_and_test_code() {
     let (_tempdir, path) = temp_copy("tests/fidelity/mixed.rs");
@@ -123,7 +123,7 @@ fn tsx_test_paths_default_to_test_scope() {
 }
 
 #[test]
-// [spec:tokei:req:fidelity.ast-test-scope/test]
+// [spec:tokei:req:fidelity.ast-test-scope+1/test]
 fn python_ast_markers_split_prod_and_test_scope() {
     let (_tempdir, path) = temp_copy("tests/fidelity/mixed_case.py");
     let mut languages = Languages::new();

@@ -73,7 +73,7 @@ def test_basic():
 
 #[test]
 // [spec:tokei:def:entities/test]
-// [spec:tokei:req:entities.rust/test]
+// [spec:tokei:req:entities.rust+1/test]
 // [spec:tokei:req:entities.js-ts/test]
 // [spec:tokei:req:entities.python/test]
 // [spec:tokei:sem:entities.aggregation/test]

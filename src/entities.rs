@@ -3,7 +3,10 @@ use std::path::Path;
 
 use ntreesitter_runtime::Node;
 
-use crate::{syntax_tree::parse_tree, Language, LanguageType, Report};
+use crate::{
+    syntax_tree::{is_js_callee, parse_tree, path_is_test_for_lang, rust_item_has_attr, walk},
+    Language, LanguageType, Report,
+};
 
 /// Cross-language normalized entity counters.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -72,7 +75,7 @@ pub fn analyze_entities(
     let tree = parse_tree(language, source)?;
     let mut report = EntityReport::default();
     let root = tree.root_node();
-    let path_is_test = path_is_test(language, path);
+    let path_is_test = path_is_test_for_lang(language, path);
 
     walk(root, &mut |node| {
         if !node.is_named() {
@@ -116,7 +119,7 @@ pub fn aggregate_report_entities(report: &Report) -> Option<EntityReport> {
     report.entities.clone()
 }
 
-// [spec:tokei:req:entities.rust]
+// [spec:tokei:req:entities.rust+1]
 fn collect_rust_entities(
     node: Node<'_>,
     source: &[u8],
@@ -230,25 +233,23 @@ fn collect_python_entities(node: Node<'_>, source: &[u8], report: &mut EntityRep
     }
 }
 
-// [spec:tokei:req:entities.rust]
+// [spec:tokei:req:entities.rust+1]
 fn rust_is_test_function(node: Node<'_>, source: &[u8], path_is_test: bool) -> bool {
+    const RUST_TEST_FN_ATTRS: &[&str] = &["#[test]", "#[bench]", "tokio::test"];
     node.kind() == "function_item"
-        && (path_is_test
-            || node.utf8_text(source).ok().is_some_and(|text| {
-                text.contains("#[test]")
-                    || text.contains("#[bench]")
-                    || text.contains("tokio::test")
-            }))
+        && (path_is_test || rust_item_has_attr(node, source, RUST_TEST_FN_ATTRS))
 }
 
-// [spec:tokei:req:entities.rust]
+// [spec:tokei:req:entities.rust+1]
 fn rust_is_test_module(node: Node<'_>, source: &[u8], path_is_test: bool) -> bool {
-    node.kind() == "mod_item"
-        && (path_is_test
-            || node
-                .utf8_text(source)
-                .ok()
-                .is_some_and(|text| text.contains("cfg(test)") || text.contains("mod tests")))
+    if node.kind() != "mod_item" {
+        return false;
+    }
+    let name_is_tests = node
+        .child_by_field_name("name")
+        .and_then(|child| child.utf8_text(source).ok())
+        == Some("tests");
+    path_is_test || name_is_tests || rust_item_has_attr(node, source, &["cfg(test)"])
 }
 
 #[derive(Clone, Copy)]
@@ -273,14 +274,6 @@ fn js_like_test_kind(node: Node<'_>, source: &[u8]) -> Option<JsTestKind> {
     }
 }
 
-fn is_js_callee(name: &str, callees: &[&str]) -> bool {
-    callees.iter().any(|callee| {
-        name == *callee
-            || name.starts_with(&format!("{callee}."))
-            || name.ends_with(&format!(".{callee}"))
-    })
-}
-
 // [spec:tokei:req:entities.python]
 fn python_is_test_function(node: Node<'_>, source: &[u8]) -> bool {
     node.child_by_field_name("name")
@@ -301,52 +294,6 @@ fn python_is_test_class(node: Node<'_>, source: &[u8]) -> bool {
             .ok()
             .and_then(|text| text.lines().next())
             .is_some_and(|header| header.contains("TestCase"))
-}
-
-fn path_is_test(language: LanguageType, path: &Path) -> bool {
-    let path = path.to_string_lossy().to_ascii_lowercase();
-    let filename = path
-        .rsplit(std::path::MAIN_SEPARATOR)
-        .next()
-        .unwrap_or(path.as_str());
-
-    match language {
-        LanguageType::Rust => {
-            path.contains("/tests/") || path.contains("\\tests\\") || filename.ends_with("_test.rs")
-        }
-        LanguageType::JavaScript | LanguageType::TypeScript | LanguageType::Tsx => {
-            path.contains("/__tests__/")
-                || path.contains("\\__tests__\\")
-                || path.contains("/tests/")
-                || path.contains("\\tests\\")
-                || path.contains("/test/")
-                || path.contains("\\test\\")
-                || filename.ends_with(".test.js")
-                || filename.ends_with(".test.jsx")
-                || filename.ends_with(".test.ts")
-                || filename.ends_with(".test.tsx")
-                || filename.ends_with(".spec.js")
-                || filename.ends_with(".spec.jsx")
-                || filename.ends_with(".spec.ts")
-                || filename.ends_with(".spec.tsx")
-        }
-        LanguageType::Python => {
-            path.contains("/tests/")
-                || path.contains("\\tests\\")
-                || filename.starts_with("test_")
-                || filename.ends_with("_test.py")
-        }
-        _ => false,
-    }
-}
-
-fn walk(node: Node<'_>, visit: &mut impl FnMut(Node<'_>)) {
-    visit(node);
-
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        walk(child, visit);
-    }
 }
 
 fn bump(report: &mut EntityReport, key: &str) {

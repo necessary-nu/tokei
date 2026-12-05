@@ -216,6 +216,22 @@ children (
                 title "Fix Rust AST test-scope false positives and deduplicate helpers"
                 kind @fix
                 deps (build.workspace-hygiene analysis.fidelity analysis.entities)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T14:01:40.522258Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:05:04.820093Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {
