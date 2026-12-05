@@ -159,6 +159,22 @@ children (
                 title "Backfill unit tests for untested registry and walk rules plus Styx edges"
                 kind @test
                 deps (core.parser-registry-fixes)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T14:11:22.993765Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:13:45.314331Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }

@@ -144,6 +144,90 @@ impl Config {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    // [spec:tokei:req:walk.config-precedence/test]
+    #[test]
+    fn get_config_prefers_tokei_toml_over_tokeirc() {
+        let dir = TempDir::new().unwrap();
+        assert!(Config::get_config(dir.path().to_path_buf()).is_none());
+
+        fs::write(dir.path().join(".tokeirc"), "columns = 88\nhidden = true\n").unwrap();
+        let rc = Config::get_config(dir.path().to_path_buf()).unwrap();
+        assert_eq!(rc.columns, Some(88));
+        assert_eq!(rc.hidden, Some(true));
+
+        fs::write(dir.path().join("tokei.toml"), "columns = 120\n").unwrap();
+        let toml_cfg = Config::get_config(dir.path().to_path_buf()).unwrap();
+        assert_eq!(toml_cfg.columns, Some(120));
+        assert_eq!(toml_cfg.hidden, None);
+
+        fs::write(dir.path().join("tokei.toml"), "not valid = [toml").unwrap();
+        assert!(Config::get_config(dir.path().to_path_buf()).is_none());
+    }
+
+    // [spec:tokei:req:walk.config-precedence/test]
+    #[test]
+    fn from_dirs_merges_fields_by_precedence() {
+        let conf = TempDir::new().unwrap();
+        let home = TempDir::new().unwrap();
+        let cwd = TempDir::new().unwrap();
+
+        fs::write(
+            conf.path().join("tokei.toml"),
+            concat!(
+                "columns = 70\n",
+                "hidden = true\n",
+                "treat_doc_strings_as_comments = true\n",
+                "sort = \"blanks\"\n",
+                "types = [\"C\"]\n",
+                "no_ignore = true\n",
+                "no_ignore_parent = true\n",
+                "no_ignore_dot = true\n",
+                "no_ignore_vcs = true\n",
+            ),
+        )
+        .unwrap();
+        fs::write(
+            home.path().join(".tokeirc"),
+            concat!(
+                "columns = 90\n",
+                "sort = \"code\"\n",
+                "types = [\"Python\"]\n",
+                "no_ignore_dot = false\n",
+            ),
+        )
+        .unwrap();
+        fs::write(
+            cwd.path().join("tokei.toml"),
+            "columns = 110\nhidden = false\nno_ignore_vcs = false\n",
+        )
+        .unwrap();
+
+        let merged = Config::from_dirs(
+            Some(conf.path().to_path_buf()),
+            Some(home.path().to_path_buf()),
+            Some(cwd.path().to_path_buf()),
+        );
+
+        assert_eq!(merged.columns, Some(110));
+        assert_eq!(merged.hidden, Some(false));
+        assert_eq!(merged.treat_doc_strings_as_comments, Some(true));
+        assert_eq!(merged.sort, Some(Sort::Code));
+        assert_eq!(merged.types, Some(vec![LanguageType::Python]));
+        assert_eq!(merged.no_ignore, Some(true));
+        assert_eq!(merged.no_ignore_parent, Some(true));
+        assert_eq!(merged.no_ignore_dot, Some(false));
+        assert_eq!(merged.no_ignore_vcs, Some(false));
+    }
+}
+
 /*
 /// Configuration for an individual [`LanguageType`].
 ///

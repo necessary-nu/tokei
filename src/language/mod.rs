@@ -186,3 +186,105 @@ impl AddAssign for Language {
         self.inaccurate |= rhs.inaccurate;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::stats::CodeStats;
+
+    fn make_report(name: &str, blanks: usize, code: usize, comments: usize) -> Report {
+        let mut report = Report::new(PathBuf::from(name));
+        report.stats = CodeStats {
+            blanks,
+            code,
+            comments,
+            blobs: BTreeMap::new(),
+        };
+        report
+    }
+
+    // [spec:tokei:req:registry.inaccurate-tracking/test]
+    // [spec:tokei:req:registry.languages-map-and-total+1/test]
+    #[test]
+    fn language_add_assign_merges_children_and_inaccurate() {
+        let mut left = Language::new();
+        let mut r1 = make_report("a.styx", 1, 2, 3);
+        r1.stats.blobs.insert(
+            LanguageType::Rust,
+            CodeStats {
+                blanks: 0,
+                code: 4,
+                comments: 1,
+                blobs: BTreeMap::new(),
+            },
+        );
+        left.add_report(r1);
+        left.total();
+
+        let mut right = Language::new();
+        let mut r2 = make_report("b.styx", 2, 5, 1);
+        r2.stats.blobs.insert(
+            LanguageType::Rust,
+            CodeStats {
+                blanks: 1,
+                code: 3,
+                comments: 0,
+                blobs: BTreeMap::new(),
+            },
+        );
+        r2.stats.blobs.insert(
+            LanguageType::Json,
+            CodeStats {
+                blanks: 0,
+                code: 2,
+                comments: 0,
+                blobs: BTreeMap::new(),
+            },
+        );
+        right.add_report(r2);
+        right.total();
+        right.mark_inaccurate();
+
+        left += right;
+
+        assert_eq!((left.blanks, left.code, left.comments), (3, 7, 4));
+        assert_eq!(left.reports.len(), 2);
+        assert_eq!(left.children[&LanguageType::Rust].len(), 2);
+        assert_eq!(left.children[&LanguageType::Json].len(), 1);
+        assert!(left.inaccurate);
+
+        let clean = Language::new();
+        left += clean;
+        assert!(left.inaccurate);
+    }
+
+    // [spec:tokei:sem:registry.sort-reports/test]
+    #[test]
+    fn sort_by_orders_reports_across_all_keys() {
+        let mut lang = Language::new();
+        lang.add_report(make_report("c.rs", 5, 1, 10));
+        lang.add_report(make_report("a.rs", 1, 20, 2));
+        lang.add_report(make_report("b.rs", 3, 5, 5));
+
+        fn names(l: &Language) -> Vec<&str> {
+            l.reports.iter().map(|r| r.name.to_str().unwrap()).collect()
+        }
+
+        lang.sort_by(Sort::Blanks);
+        assert_eq!(names(&lang), vec!["c.rs", "b.rs", "a.rs"]);
+
+        lang.sort_by(Sort::Comments);
+        assert_eq!(names(&lang), vec!["c.rs", "b.rs", "a.rs"]);
+
+        lang.sort_by(Sort::Code);
+        assert_eq!(names(&lang), vec!["a.rs", "b.rs", "c.rs"]);
+
+        lang.sort_by(Sort::Lines);
+        assert_eq!(names(&lang), vec!["a.rs", "c.rs", "b.rs"]);
+
+        lang.sort_by(Sort::Files);
+        assert_eq!(names(&lang), vec!["a.rs", "b.rs", "c.rs"]);
+    }
+}

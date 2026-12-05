@@ -554,4 +554,98 @@ mod tests {
 
         assert!(languages.get(LANGUAGE).is_some());
     }
+
+    // [spec:tokei:req:walk.traversal-and-ignore/test]
+    #[test]
+    fn walker_handles_empty_paths_and_rooted_excludes() {
+        let mut empty_langs = Languages::new();
+        let empty_paths: &[&str] = &[];
+        super::get_all_files(empty_paths, &[], &mut empty_langs, &Config::default());
+        assert!(empty_langs.is_empty());
+
+        let dir = TempDir::new().unwrap();
+        fs::create_dir_all(dir.path().join("skip")).unwrap();
+        fs::create_dir_all(dir.path().join("keep")).unwrap();
+        fs::write(dir.path().join("skip/ignored.rs"), FILE_CONTENTS).unwrap();
+        fs::write(dir.path().join("keep/main.rs"), FILE_CONTENTS).unwrap();
+
+        let mut languages = Languages::new();
+        super::get_all_files(
+            &[dir.path()],
+            &["skip/**"],
+            &mut languages,
+            &Config::default(),
+        );
+
+        let rust = languages.get(LANGUAGE).expect("keep/main.rs counted");
+        assert_eq!(rust.reports.len(), 1);
+        assert!(rust.reports[0].name.ends_with("keep/main.rs"));
+    }
+
+    // [spec:tokei:req:walk.filter-and-callback/test]
+    #[test]
+    fn walker_filters_types_and_invokes_callback() {
+        use std::sync::Mutex;
+
+        static RECORDED: once_cell::sync::Lazy<Mutex<Vec<(LanguageType, std::path::PathBuf)>>> =
+            once_cell::sync::Lazy::new(|| Mutex::new(Vec::new()));
+
+        fn record(lang: LanguageType, report: crate::stats::Report) {
+            RECORDED.lock().unwrap().push((lang, report.name));
+        }
+
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join("keep.rs"), FILE_CONTENTS).unwrap();
+        fs::write(dir.path().join("skip.py"), b"x = 1\n").unwrap();
+        fs::write(dir.path().join("unknown.unknownext"), b"ignored\n").unwrap();
+
+        let config = Config {
+            types: Some(vec![LanguageType::Rust]),
+            for_each_fn: Some(record),
+            ..Config::default()
+        };
+
+        let mut languages = Languages::new();
+        super::get_all_files(&[dir.path()], &[], &mut languages, &config);
+
+        assert!(languages.contains_key(&LanguageType::Rust));
+        assert!(!languages.contains_key(&LanguageType::Python));
+
+        let seen: Vec<_> = RECORDED
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, p)| p.starts_with(dir.path()))
+            .cloned()
+            .collect();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0, LanguageType::Rust);
+        assert!(seen[0].1.ends_with("keep.rs"));
+    }
+
+    // [spec:tokei:req:registry.inaccurate-tracking/test]
+    #[cfg(unix)]
+    #[test]
+    fn inaccurate_file_marks_language_and_continues() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = TempDir::new().unwrap();
+        let good = dir.path().join("good.rs");
+        let bad = dir.path().join("bad.rs");
+        fs::write(&good, FILE_CONTENTS).unwrap();
+        fs::write(&bad, FILE_CONTENTS).unwrap();
+        fs::set_permissions(&bad, fs::Permissions::from_mode(0o000)).unwrap();
+
+        let unreadable = fs::File::open(&bad).is_err();
+        let mut languages = Languages::new();
+        super::get_all_files(&[dir.path()], &[], &mut languages, &Config::default());
+        let _ = fs::set_permissions(&bad, fs::Permissions::from_mode(0o644));
+
+        if unreadable {
+            let rust = languages.get(LANGUAGE).expect("good.rs still counted");
+            assert!(rust.inaccurate);
+            assert_eq!(rust.reports.len(), 1);
+            assert!(rust.reports[0].name.ends_with("good.rs"));
+        }
+    }
 }

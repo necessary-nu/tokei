@@ -645,4 +645,74 @@ line 3\"
         let empty = Styx.parse_from_str("", &Config::default());
         assert_stats(&empty, 0, 0, 0);
     }
+
+    // [spec:tokei:req:registry.lookup-apis/test]
+    #[test]
+    fn lookup_apis_match_configured_fields_strictly() {
+        assert_eq!(LanguageType::from_name("C++"), Some(Cpp));
+        assert_eq!(LanguageType::from_name("Cpp"), Some(Cpp));
+        assert_eq!(LanguageType::from_name("cpp"), None);
+        assert_eq!(LanguageType::from_name("rs"), None);
+
+        assert_eq!(LanguageType::from_file_extension("rs"), Some(Rust));
+        assert_eq!(LanguageType::from_file_extension("exw"), Some(Phix));
+        assert_eq!(LanguageType::from_file_extension("e"), Some(SpecmanE));
+        assert_eq!(LanguageType::from_file_extension("Rust"), None);
+
+        assert_eq!(
+            LanguageType::from_mime("application/javascript"),
+            Some(JavaScript)
+        );
+        assert_eq!(LanguageType::from_mime("js"), None);
+
+        assert_eq!(LanguageType::from_str("c++"), Ok(Cpp));
+        assert_eq!(LanguageType::from_str("C++"), Ok(Cpp));
+        assert_eq!(LanguageType::from_str("RUST"), Ok(Rust));
+        assert!(LanguageType::from_str("cpp").is_err());
+        assert!(LanguageType::from_str("nonexistent-lang").is_err());
+    }
+
+    // [spec:tokei:req:parser.styx-ast/test]
+    #[test]
+    fn styx_heredoc_lang_crlf_and_literal_blanks() {
+        let source = concat!(
+            "ext <<EOF,rs\r\n",
+            "fn a() {}\r\n",
+            "EOF\r\n",
+            "named <<EOF,rust\r\n",
+            "fn b() {}\r\n",
+            "EOF\r\n",
+            "empty <<EOF,rust\n",
+            "EOF\n",
+            "unknown <<EOF,notalang\n",
+            "// kept as literal code\n",
+            "EOF\n",
+            "raw r#\"\n",
+            "\n",
+            "\"#\n",
+        );
+
+        let (stats, code_lines) =
+            Styx.parse_from_slice_with_metrics(source.as_bytes(), &Config::default(), true);
+        let rust_blob = stats.blobs.get(&Rust).expect("embedded Rust blob");
+        assert_stats(rust_blob, 0, 2, 0);
+        assert_eq!(stats.blobs.len(), 1);
+        assert_eq!(code_lines.unwrap().len(), stats.code);
+    }
+
+    // [spec:tokei:req:parser.embed-rust-doc-comments/test]
+    #[test]
+    fn rust_doc_comments_preserve_blank_lines() {
+        let outer = "/// first doc\n\n/// second doc\nfn a() {}\n";
+        let outer_stats = Rust.parse_from_str(outer, &Config::default());
+        assert_eq!(outer_stats.blanks, 1);
+        assert_eq!(outer_stats.code, 1);
+        assert_eq!(outer_stats.blobs[&Markdown].comments, 2);
+
+        let inner = "//! module doc one\n\n//! module doc two\nfn b() {}\n";
+        let inner_stats = Rust.parse_from_str(inner, &Config::default());
+        assert_eq!(inner_stats.blanks, 1);
+        assert_eq!(inner_stats.code, 1);
+        assert_eq!(inner_stats.blobs[&Markdown].comments, 2);
+    }
 }
