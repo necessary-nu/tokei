@@ -434,6 +434,22 @@ children (
                 title "Backfill MCP languages, install, and validation e2e tests"
                 kind @test
                 deps (mcp.tools-split-and-fixes)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T14:22:43.193235Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T14:23:08.132261Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }

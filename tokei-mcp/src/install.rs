@@ -164,3 +164,60 @@ pub fn run(claude: bool, codex: bool) -> Result<(), std::io::Error> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+
+    // [spec:tokei:req:mcp-install/test]
+    // [spec:tokei:req:mcp-install.claude/test]
+    // [spec:tokei:req:mcp-install.codex/test]
+    #[test]
+    fn selected_clients_order_and_command_display() {
+        assert_eq!(
+            selected_clients(false, false),
+            vec![AiClient::Claude, AiClient::Codex]
+        );
+        assert_eq!(selected_clients(true, false), vec![AiClient::Claude]);
+        assert_eq!(selected_clients(false, true), vec![AiClient::Codex]);
+        assert_eq!(
+            selected_clients(true, true),
+            vec![AiClient::Claude, AiClient::Codex]
+        );
+
+        assert_eq!(
+            AiClient::Claude.command_display(),
+            "claude mcp add --transport stdio tokei-mcp -- tokei-mcp"
+        );
+        assert_eq!(
+            AiClient::Codex.command_display(),
+            "codex mcp add tokei-mcp -- tokei-mcp"
+        );
+    }
+
+    // [spec:tokei:req:mcp-install.claude/test]
+    #[test]
+    fn confirm_with_accepts_only_yes_variants() {
+        for (input, expected) in [
+            ("y\n", true),
+            ("YES\n", true),
+            ("  Yes \n", true),
+            ("\n", false),
+            ("n\n", false),
+            ("no\n", false),
+            ("yeah\n", false),
+        ] {
+            let mut reader = Cursor::new(input.as_bytes());
+            let mut writer = Vec::new();
+            let accepted = confirm_with("claude", "claude mcp add", &mut reader, &mut writer)
+                .expect("confirm_with");
+            assert_eq!(accepted, expected, "input={input:?}");
+            assert_eq!(
+                String::from_utf8(writer).unwrap(),
+                "Detected claude => run `claude mcp add` [y/N] ? "
+            );
+        }
+    }
+}

@@ -71,3 +71,37 @@ impl AppState {
         self.analyses.get(id)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tokei::{Languages, MachineOutput};
+
+    use super::*;
+
+    fn empty_record() -> AnalysisRecord {
+        AnalysisRecord {
+            output: MachineOutput::from_languages(&Languages::new(), None, None),
+            cwd: PathBuf::from("/tmp"),
+            resolved_paths: vec![PathBuf::from("/tmp")],
+            errors: AnalysisErrors::default(),
+            available_sections: AnalysisSections::default(),
+        }
+    }
+
+    // [spec:tokei:def:mcp.state+1/test]
+    #[test]
+    fn state_evicts_oldest_records_past_capacity() {
+        let mut state = AppState::new();
+        for _ in 0..(MAX_ANALYSES + 2) {
+            state.insert_analysis(empty_record());
+        }
+        assert!(state.analysis("analysis-1").is_none());
+        assert!(state.analysis("analysis-2").is_none());
+        assert!(state.analysis("analysis-3").is_some());
+        assert!(
+            state
+                .analysis(&format!("analysis-{}", MAX_ANALYSES + 2))
+                .is_some()
+        );
+    }
+}

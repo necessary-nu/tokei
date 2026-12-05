@@ -569,6 +569,174 @@ fn analyze_compact_sections_and_full_mode_validation_work() {
     );
 }
 
+// [spec:tokei:def:mcp.languages/test]
+#[test]
+fn languages_tool_lists_catalog_ignoring_args() {
+    let mut client = McpClient::spawn();
+    let result = client.call_tool("tokei_languages", json!({ "ignored": 123 }));
+    let languages = result["languages"].as_array().expect("languages array");
+    let count = result["count"].as_u64().expect("count") as usize;
+    assert_eq!(count, languages.len());
+    assert!(count > 100);
+    assert!(languages.iter().any(|entry| {
+        entry["language"] == "Rust"
+            && entry["extensions"]
+                .as_array()
+                .is_some_and(|exts| exts.iter().any(|ext| ext == "rs"))
+    }));
+    assert!(languages.iter().any(|entry| {
+        entry["language"] == "Styx"
+            && entry["extensions"]
+                .as_array()
+                .is_some_and(|exts| exts.iter().any(|ext| ext == "styx"))
+    }));
+}
+
+// [spec:tokei:req:mcp.analyze.validation+1/test]
+#[test]
+fn mcp_validation_rejects_invalid_analyze_parameters() {
+    let tempdir = fixture_project();
+    let mut client = McpClient::spawn();
+    let cwd = tempdir.path().to_string_lossy().into_owned();
+
+    let invalid_cases = [
+        (json!({ "cwd": "relative/path" }), "absolute path"),
+        (
+            json!({ "cwd": &cwd, "fidelity": "bogus" }),
+            "unsupported fidelity",
+        ),
+        (
+            json!({ "cwd": &cwd, "fidelityDepth": -1 }),
+            "non-negative integer",
+        ),
+        (
+            json!({ "cwd": &cwd, "fidelityDepth": "bad" }),
+            "unsupported fidelityDepth",
+        ),
+        (json!({ "cwd": &cwd, "detail": 42 }), "detail must be"),
+        (
+            json!({ "cwd": &cwd, "detail": "verbose" }),
+            "unsupported detail",
+        ),
+        (
+            json!({ "cwd": &cwd, "sections": "languages" }),
+            "sections must be an array",
+        ),
+        (
+            json!({ "cwd": &cwd, "sections": ["bogus"] }),
+            "unsupported section",
+        ),
+        (
+            json!({ "cwd": &cwd, "duplicateThreshold": "0.5" }),
+            "duplicateThreshold must be a number",
+        ),
+        (
+            json!({ "cwd": &cwd, "duplicateThreshold": 1.5 }),
+            "between 0.0 and 1.0",
+        ),
+        (
+            json!({ "cwd": &cwd, "types": [123] }),
+            "types entries must be strings",
+        ),
+        (
+            json!({ "cwd": &cwd, "types": ["NotALang"] }),
+            "Language not found",
+        ),
+        (
+            json!({ "cwd": &cwd, "complexity": "yes" }),
+            "complexity must be a boolean",
+        ),
+    ];
+
+    for (args, expected) in invalid_cases {
+        let error = client.call_tool_error("tokei_analyze", args.clone());
+        let msg = error["message"].as_str().unwrap_or_default();
+        assert!(
+            msg.contains(expected),
+            "args={args} expected={expected:?} got={msg:?}"
+        );
+    }
+
+    let ok = client.call_tool("tokei_analyze", json!({ "cwd": &cwd, "paths": ["src"] }));
+    let analysis_id = ok["analysisId"].as_str().unwrap();
+    let bad_sort = client.call_tool_error(
+        "tokei_summary",
+        json!({ "analysisId": analysis_id, "sortBy": 99 }),
+    );
+    assert!(
+        bad_sort["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("sortBy must be")
+    );
+}
+
+// [spec:tokei:req:mcp.error/test]
+#[test]
+fn mcp_unknown_tool_keeps_session_alive() {
+    let mut client = McpClient::spawn();
+    let error = client.call_tool_error("tokei_does_not_exist", json!({}));
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("unknown tool: tokei_does_not_exist")
+    );
+
+    let result = client.call_tool("tokei_languages", json!({}));
+    assert!(result["count"].as_u64().is_some_and(|count| count > 0));
+}
+
+// [spec:tokei:req:mcp.analyze.output+1/test]
+// [spec:tokei:req:mcp.summary+1/test]
+// [spec:tokei:def:mcp.discovery+1/test]
+#[test]
+fn analyze_depth_truncation_paths_and_languages_section() {
+    let tempdir = fixture_project();
+    let mut client = McpClient::spawn();
+
+    let result = client.call_tool(
+        "tokei_analyze",
+        json!({
+            "cwd": tempdir.path(),
+            "detail": "compact",
+            "sections": ["languages", "fidelity"],
+            "fidelity": "semantic",
+            "fidelityDepth": 1,
+            "complexity": true,
+            "duplicates": true
+        }),
+    );
+
+    assert_eq!(result["options"]["paths"], json!(["."]));
+    assert!(result["analysis"]["Total"].is_object());
+    assert!(result["analysis"]["Rust"].is_object());
+    assert!(result["analysis"].get("Categories").is_none());
+    assert!(result["analysis"].get("Complexity").is_none());
+    assert!(result["analysis"].get("Entities").is_none());
+
+    let decl_children = &result["analysis"]["Fidelity"]["Total"]["scopes"]["prod"]["kinds"]["declarations"]
+        ["children"];
+    assert!(
+        decl_children.get("src").is_some(),
+        "expected repo-relative 'src' child at fidelityDepth=1: {decl_children:#}"
+    );
+    assert!(
+        decl_children["src"].get("children").is_none(),
+        "expected fidelityDepth=1 to stop at top-level directory: {decl_children:#}"
+    );
+
+    let analysis_id = result["analysisId"].as_str().unwrap();
+    let summary = client.call_tool(
+        "tokei_summary",
+        json!({ "analysisId": analysis_id, "limit": 0 }),
+    );
+    let missing = summary["missingSections"].as_array().unwrap();
+    assert!(!missing.iter().any(|item| item == "complexity"));
+    assert!(!missing.iter().any(|item| item == "duplication"));
+    assert!(missing.iter().any(|item| item == "entities"));
+}
+
 struct McpClient {
     child: Child,
     stdin: ChildStdin,
