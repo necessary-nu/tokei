@@ -446,6 +446,22 @@ children (
                 priority 3
                 kind @refactor
                 deps (build.modernize-2024-deps output.drop-cbor-yaml)
+                sealed true
+                log (
+                    {
+                        at 2026-12-05T15:47:02.542952Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-05T15:49:34.810554Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }

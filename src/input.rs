@@ -2,7 +2,7 @@ use std::{error::Error, fs::File, io::Read, str::FromStr};
 
 use tokei::{DuplicationReport, FidelityDepth, LanguageMap, Languages, MachineOutput};
 
-// [spec:tokei:def:cli]
+// [spec:tokei:def:cli+1]
 // [spec:tokei:req:cli.serialization+2]
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum Format {

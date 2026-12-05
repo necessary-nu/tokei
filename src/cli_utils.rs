@@ -38,7 +38,7 @@ pub fn setup_logger(verbose_option: u64) {
     let _ = builder.try_init();
 }
 
-// [spec:tokei:def:cli]
+// [spec:tokei:def:cli+1]
 // [spec:tokei:def:cli.formatting]
 #[non_exhaustive]
 #[derive(Debug, Copy, Clone)]
@@ -96,7 +96,7 @@ impl NumberFormatStyle {
 }
 
 /// The terminal tree depth to render.
-// [spec:tokei:def:cli]
+// [spec:tokei:def:cli+1]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TerminalDepth {
     /// Choose a sensible depth based on the number of discovered files.
@@ -169,7 +169,7 @@ impl TerminalDepth {
 // Printer
 // ---------------------------------------------------------------------------
 
-// [spec:tokei:def:cli]
+// [spec:tokei:def:cli+1]
 pub struct Printer<W> {
     writer: W,
     depth: TerminalDepth,
@@ -181,7 +181,6 @@ pub struct Printer<W> {
 
 impl<W> Printer<W> {
     pub fn new(
-        _columns: usize,
         depth: TerminalDepth,
         compact: bool,
         sort: Option<Sort>,

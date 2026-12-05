@@ -45,10 +45,16 @@ fn run_tokei(
     child.wait_with_output().expect("wait tokei")
 }
 
-// [spec:tokei:req:cli.config-precedence/test]
+// [spec:tokei:def:cli+1/test]
+// [spec:tokei:req:cli.config-precedence+1/test]
 #[test]
 fn cli_validates_paths_threshold_and_conflicts() {
     let dir = TempDir::new().unwrap();
+
+    let langs = run_tokei(dir.path(), &["--languages"], &[], None);
+    assert!(langs.status.success());
+    let langs_out = String::from_utf8_lossy(&langs.stdout);
+    assert!(langs_out.contains("Rust") && langs_out.contains("Styx"));
 
     let missing = run_tokei(dir.path(), &["no_such_path"], &[], None);
     assert_eq!(missing.status.code(), Some(1));
@@ -65,7 +71,7 @@ fn cli_validates_paths_threshold_and_conflicts() {
     for conflict in [
         &["--files", "--depth", "2"][..],
         &["--sort", "code", "--rsort", "lines"][..],
-        &["--output", "json", "--columns", "90"][..],
+        &["--output", "json", "--num-format", "commas"][..],
         &["--streaming", "json", "--complexity"][..],
         &["--languages", "."][..],
     ] {

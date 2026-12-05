@@ -292,8 +292,6 @@ fn cli_text_output_inlines_complexity_and_duplication_on_tree() {
             "0.8",
             "--depth",
             "file",
-            "--columns",
-            "140",
         ])
         .output()
         .expect("run text analysis output");

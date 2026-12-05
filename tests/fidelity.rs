@@ -145,7 +145,7 @@ fn python_ast_markers_split_prod_and_test_scope() {
 }
 
 #[test]
-// [spec:tokei:def:cli/test]
+// [spec:tokei:def:cli+1/test]
 // [spec:tokei:req:cli.tree-view+1/test]
 fn cli_text_output_uses_tree_layout_for_fidelity() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -153,13 +153,7 @@ fn cli_text_output_uses_tree_layout_for_fidelity() {
 
     let output = Command::new(bin)
         .current_dir(&manifest_dir)
-        .args([
-            "tests/fidelity",
-            "--fidelity",
-            "semantic",
-            "--columns",
-            "140",
-        ])
+        .args(["tests/fidelity", "--fidelity", "semantic"])
         .output()
         .expect("run fidelity tree output");
     assert!(output.status.success());

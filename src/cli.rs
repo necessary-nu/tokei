@@ -1,8 +1,12 @@
-use std::{process, str::FromStr};
+use std::process;
 
-use clap::{Arg, ArgAction, ArgMatches, crate_description, crate_version, value_parser};
+use clap::{ArgAction, Parser, crate_description, crate_version};
 use colored::Colorize;
 use log::debug;
+use tabled::{
+    builder::Builder,
+    settings::style::{HorizontalLine, Style},
+};
 use tokei::{
     BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, Config, FidelityDepth,
     FidelityMode, LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH, LanguageType, PATH_COLUMN_WIDTH, Sort,
@@ -13,13 +17,13 @@ use crate::{
     input::Format,
 };
 
-/// Used for sorting languages.
-// [spec:tokei:def:cli]
+/// Streaming output format.
+// [spec:tokei:def:cli+1]
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Streaming {
-    /// simple lines.
+    /// Simple aligned text lines.
     Simple,
-    /// Json outputs.
+    /// One JSON object per line.
     Json,
 }
 
@@ -36,304 +40,155 @@ impl std::str::FromStr for Streaming {
     }
 }
 
-// [spec:tokei:def:cli]
-#[derive(Debug)]
+// [spec:tokei:def:cli+1]
+// [spec:tokei:req:cli.config-precedence+1]
+#[derive(Debug, Parser)]
+#[command(
+    name = "tokei",
+    version = concat!(crate_version!(), " compiled with serialization support: json"),
+    author = "Erin P. <xampprocky@gmail.com> + Contributors",
+    styles = clap_cargo::style::CLAP_STYLING,
+    about = concat!(
+        crate_description!(),
+        "\n",
+        "Support this project on GitHub Sponsors: https://github.com/sponsors/XAMPPRocky"
+    ),
+)]
 pub struct Cli {
-    matches: ArgMatches,
-    pub columns: Option<usize>,
-    pub depth: TerminalDepth,
-    pub hidden: bool,
-    pub no_ignore: bool,
-    pub no_ignore_parent: bool,
-    pub no_ignore_dot: bool,
-    pub no_ignore_vcs: bool,
-    pub output: Option<Format>,
-    pub streaming: Option<Streaming>,
-    pub print_languages: bool,
-    pub sort: Option<Sort>,
-    pub sort_reverse: bool,
-    pub types: Option<Vec<LanguageType>>,
-    pub compact: bool,
+    /// Ignore all files & directories matching the pattern.
+    #[arg(short = 'e', long = "exclude")]
+    pub exclude: Vec<String>,
+
+    /// Shorthand for '--depth file'.
+    #[arg(short = 'f', long = "files", conflicts_with = "depth")]
+    pub files: bool,
+
+    /// Maximum rendered terminal tree depth, or 'auto' or 'file'.
+    #[arg(long = "depth")]
+    pub depth: Option<TerminalDepth>,
+
+    /// Enable AST-aware reporting with either tests or semantic fidelity.
+    #[arg(long = "fidelity", conflicts_with = "streaming")]
     pub fidelity: Option<FidelityMode>,
-    pub fidelity_depth: FidelityDepth,
+
+    /// Deprecated compatibility depth for fidelity output.
+    #[arg(long = "fidelity-depth", requires = "fidelity", hide = true)]
+    pub fidelity_depth: Option<FidelityDepth>,
+
+    /// Enable Rust cyclomatic complexity annotations.
+    #[arg(long = "complexity", conflicts_with = "streaming")]
     pub complexity: bool,
+
+    /// Enable Rust duplicate and near-duplicate annotations.
+    #[arg(long = "duplicates", conflicts_with = "streaming")]
     pub duplicates: bool,
+
+    /// Minimum similarity for near-duplicate Rust groups.
+    #[arg(
+        long = "duplicate-threshold",
+        default_value_t = 0.8,
+        requires = "duplicates"
+    )]
     pub duplicate_threshold: f64,
+
+    /// Minimum normalized AST node count for Rust duplicate analysis.
+    #[arg(
+        long = "duplicate-min-nodes",
+        default_value_t = 10,
+        requires = "duplicates"
+    )]
     pub duplicate_min_nodes: usize,
+
+    /// Minimum source line count for Rust duplicate analysis.
+    #[arg(
+        long = "duplicate-min-lines",
+        default_value_t = 0,
+        requires = "duplicates"
+    )]
     pub duplicate_min_lines: usize,
-    pub number_format: num_format::CustomFormat,
+
+    /// Gives statistics from a previous tokei run (file path or "stdin").
+    #[arg(short = 'i', long = "input")]
+    pub file_input: Option<String>,
+
+    /// Count hidden files.
+    #[arg(long = "hidden")]
+    pub hidden: bool,
+
+    /// The path(s) to the file or directory to be counted. (default current directory)
+    #[arg(conflicts_with = "print_languages")]
+    pub input: Vec<String>,
+
+    /// Prints out supported languages and their extensions.
+    #[arg(short = 'l', long = "languages", conflicts_with = "input")]
+    pub print_languages: bool,
+
+    /// Don't respect ignore files (.gitignore, .ignore, etc.).
+    #[arg(long = "no-ignore")]
+    pub no_ignore: bool,
+
+    /// Don't respect ignore files in parent directories.
+    #[arg(long = "no-ignore-parent")]
+    pub no_ignore_parent: bool,
+
+    /// Don't respect .ignore and .tokeignore files.
+    #[arg(long = "no-ignore-dot")]
+    pub no_ignore_dot: bool,
+
+    /// Don't respect VCS ignore files (.gitignore, .hgignore, etc.).
+    #[arg(long = "no-ignore-vcs")]
+    pub no_ignore_vcs: bool,
+
+    /// Outputs Tokei in a specific format (json).
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<Format>,
+
+    /// Prints records as simple lines or JSON for batch processing.
+    #[arg(long = "streaming")]
+    pub streaming: Option<Streaming>,
+
+    /// Sort tree siblings by an aggregated metric.
+    #[arg(short = 's', long = "sort", conflicts_with = "rsort")]
+    pub sort: Option<Sort>,
+
+    /// Reverse-sort tree siblings by an aggregated metric.
+    #[arg(short = 'r', long = "rsort", conflicts_with = "sort")]
+    pub rsort: Option<Sort>,
+
+    /// Filters output by language type, separated by a comma.
+    #[arg(short = 't', long = "types")]
+    pub types: Option<Vec<String>>,
+
+    /// Suppress embedded-language and other low-priority inline badges.
+    #[arg(short = 'C', long = "compact")]
+    pub compact: bool,
+
+    /// Format of printed numbers (plain, commas, dots, or underscores).
+    #[arg(
+        short = 'n',
+        long = "num-format",
+        default_value = "plain",
+        conflicts_with = "output"
+    )]
+    pub num_format: NumberFormatStyle,
+
+    /// Set log output level (-v, -vv, -vvv).
+    #[arg(short = 'v', long = "verbose", action = ArgAction::Count)]
+    pub verbose: u8,
 }
 
 impl Cli {
-    // [spec:tokei:req:cli.config-precedence]
-    fn command() -> clap::Command {
-        clap::Command::new("tokei")
-            .version(format!(
-                "{} compiled with serialization support: json",
-                crate_version!()
-            ))
-            .author("Erin P. <xampprocky@gmail.com> + Contributors")
-            .styles(clap_cargo::style::CLAP_STYLING)
-            .about(concat!(
-                crate_description!(),
-                "\n",
-                "Support this project on GitHub Sponsors: https://github.com/sponsors/XAMPPRocky"
-            ))
-            .arg(
-                Arg::new("columns")
-                    .long("columns")
-                    .short('c')
-                    .value_parser(value_parser!(usize))
-                    .conflicts_with("output")
-                    .help(
-                        "Sets a strict column width of the output, only available for \
-                        terminal output.",
-                    ),
-            )
-            .arg(
-                Arg::new("exclude")
-                    .long("exclude")
-                    .short('e')
-                    .action(ArgAction::Append)
-                    .help("Ignore all files & directories matching the pattern."),
-            )
-            .arg(
-                Arg::new("files")
-                    .long("files")
-                    .short('f')
-                    .action(ArgAction::SetTrue)
-                    .conflicts_with("depth")
-                    .help("Shorthand for '--depth file'."),
-            )
-            .arg(
-                Arg::new("depth")
-                    .long("depth")
-                    .value_parser(TerminalDepth::from_str)
-                    .help("Maximum rendered terminal tree depth, or 'auto' or 'file'."),
-            )
-            .arg(
-                Arg::new("fidelity")
-                    .long("fidelity")
-                    .value_parser(FidelityMode::from_str)
-                    .conflicts_with("streaming")
-                    .help("Enable AST-aware reporting with either tests or semantic fidelity."),
-            )
-            .arg(
-                Arg::new("fidelity_depth")
-                    .long("fidelity-depth")
-                    .requires("fidelity")
-                    .value_parser(FidelityDepth::from_str)
-                    .hide(true)
-                    .help("Deprecated compatibility depth for fidelity output."),
-            )
-            .arg(
-                Arg::new("complexity")
-                    .long("complexity")
-                    .action(ArgAction::SetTrue)
-                    .conflicts_with("streaming")
-                    .help("Enable Rust cyclomatic complexity annotations."),
-            )
-            .arg(
-                Arg::new("complexity_top")
-                    .long("complexity-top")
-                    .default_value("10")
-                    .requires("complexity")
-                    .value_parser(value_parser!(usize))
-                    .hide(true)
-                    .help("Deprecated compatibility flag."),
-            )
-            .arg(
-                Arg::new("duplicates")
-                    .long("duplicates")
-                    .action(ArgAction::SetTrue)
-                    .conflicts_with("streaming")
-                    .help("Enable Rust duplicate and near-duplicate annotations."),
-            )
-            .arg(
-                Arg::new("duplicate_threshold")
-                    .long("duplicate-threshold")
-                    .default_value("0.8")
-                    .requires("duplicates")
-                    .value_parser(value_parser!(f64))
-                    .help("Minimum similarity for near-duplicate Rust groups."),
-            )
-            .arg(
-                Arg::new("duplicate_min_nodes")
-                    .long("duplicate-min-nodes")
-                    .default_value("10")
-                    .requires("duplicates")
-                    .value_parser(value_parser!(usize))
-                    .help("Minimum normalized AST node count for Rust duplicate analysis."),
-            )
-            .arg(
-                Arg::new("duplicate_min_lines")
-                    .long("duplicate-min-lines")
-                    .default_value("0")
-                    .requires("duplicates")
-                    .value_parser(value_parser!(usize))
-                    .help("Minimum source line count for Rust duplicate analysis."),
-            )
-            .arg(
-                Arg::new("duplicate_top")
-                    .long("duplicate-top")
-                    .default_value("10")
-                    .requires("duplicates")
-                    .value_parser(value_parser!(usize))
-                    .hide(true)
-                    .help("Deprecated compatibility flag."),
-            )
-            .arg(
-                Arg::new("file_input")
-                    .long("input")
-                    .short('i')
-                    .help(
-                        "Gives statistics from a previous tokei run. Can be given a file path, \
-                        or \"stdin\" to read from stdin.",
-                    ),
-            )
-            .arg(
-                Arg::new("hidden")
-                    .long("hidden")
-                    .action(ArgAction::SetTrue)
-                    .help("Count hidden files."),
-            )
-            .arg(
-                Arg::new("input")
-                    .num_args(1..)
-                    .conflicts_with("languages")
-                    .help("The path(s) to the file or directory to be counted. (default current directory)"),
-            )
-            .arg(
-                Arg::new("languages")
-                    .long("languages")
-                    .short('l')
-                    .action(ArgAction::SetTrue)
-                    .conflicts_with("input")
-                    .help("Prints out supported languages and their extensions."),
-            )
-            .arg(Arg::new("no_ignore")
-                .long("no-ignore")
-                .action(ArgAction::SetTrue)
-                .help(
-                    "\
-                        Don't respect ignore files (.gitignore, .ignore, etc.). This implies \
-                        --no-ignore-parent, --no-ignore-dot, and --no-ignore-vcs.\
-                    ",
-                ))
-            .arg(Arg::new("no_ignore_parent")
-                .long("no-ignore-parent")
-                .action(ArgAction::SetTrue)
-                .help(
-                    "\
-                        Don't respect ignore files (.gitignore, .ignore, etc.) in parent \
-                        directories.\
-                    ",
-                ))
-            .arg(Arg::new("no_ignore_dot")
-                .long("no-ignore-dot")
-                .action(ArgAction::SetTrue)
-                .help(
-                    "\
-                        Don't respect .ignore and .tokeignore files, including those in \
-                        parent directories.\
-                    ",
-                ))
-            .arg(Arg::new("no_ignore_vcs")
-                .long("no-ignore-vcs")
-                .action(ArgAction::SetTrue)
-                .help(
-                    "\
-                        Don't respect VCS ignore files (.gitignore, .hgignore, etc.) including \
-                        those in parent directories.\
-                    ",
-                ))
-            .arg(
-                Arg::new("output")
-                    .long("output")
-                    .short('o')
-                    .value_parser(Format::from_str)
-                    .help("Outputs Tokei in a specific format (json)."),
-            )
-            .arg(
-                Arg::new("streaming")
-                    .long("streaming")
-                    .value_parser(["simple", "json"])
-                    .ignore_case(true)
-                    .help(
-                        "prints the (language, path, lines, blanks, code, comments) records as \
-                        simple lines or as Json for batch processing",
-                    ),
-            )
-            .arg(
-                Arg::new("sort")
-                    .long("sort")
-                    .short('s')
-                    .value_parser(["files", "lines", "blanks", "code", "comments"])
-                    .ignore_case(true)
-                    .conflicts_with("rsort")
-                    .help("Sort tree siblings by an aggregated metric"),
-            )
-            .arg(
-                Arg::new("rsort")
-                    .long("rsort")
-                    .short('r')
-                    .value_parser(["files", "lines", "blanks", "code", "comments"])
-                    .ignore_case(true)
-                    .conflicts_with("sort")
-                    .help("Reverse-sort tree siblings by an aggregated metric"),
-            )
-            .arg(
-                Arg::new("types")
-                    .long("types")
-                    .short('t')
-                    .action(ArgAction::Append)
-                    .help(
-                        "Filters output by language type, separated by a comma. i.e. \
-                        -t=Rust,Markdown",
-                    ),
-            )
-            .arg(
-                Arg::new("compact")
-                    .long("compact")
-                    .short('C')
-                    .action(ArgAction::SetTrue)
-                    .help("Suppress embedded-language and other low-priority inline badges."),
-            )
-            .arg(
-                Arg::new("num_format_style")
-                    .long("num-format")
-                    .short('n')
-                    .value_parser(["commas", "dots", "plain", "underscores"])
-                    .conflicts_with("output")
-                    .help(
-                        "Format of printed numbers, i.e., plain (1234, default), \
-                        commas (1,234), dots (1.234), or underscores (1_234). Cannot be \
-                        used with --output.",
-                    ),
-            )
-            .arg(
-                Arg::new("verbose")
-                    .long("verbose")
-                    .short('v')
-                    .action(ArgAction::Count)
-                    .help(
-                        "Set log output level:
-                        1: to show unknown file extensions,
-                        2: reserved for future debugging,
-                        3: enable file level trace. Not recommended on multiple files",
-                    ),
-            )
-    }
-
-    // [spec:tokei:req:cli.config-precedence]
+    // [spec:tokei:req:cli.config-precedence+1]
     pub fn from_args() -> Self {
-        let matches = Self::command().get_matches();
-        let verbose = matches.get_count("verbose") as u64;
-        let cli = Self::from_matches(matches).unwrap_or_else(|err| {
-            eprintln!("Error:\n{}", err);
+        let cli = Self::parse();
+        if !(0.0..=1.0).contains(&cli.duplicate_threshold) {
+            eprintln!(
+                "Error:\n--duplicate-threshold must be between 0.0 and 1.0, got {}",
+                cli.duplicate_threshold
+            );
             process::exit(1);
-        });
-        crate::cli_utils::setup_logger(verbose);
+        }
+        crate::cli_utils::setup_logger(u64::from(cli.verbose));
         debug!("CLI Config: {:#?}", cli);
         cli
     }
@@ -344,236 +199,82 @@ impl Cli {
         I: IntoIterator<Item = T>,
         T: Into<std::ffi::OsString> + Clone,
     {
-        let matches = Self::command()
-            .try_get_matches_from(args)
-            .map_err(|err| err.to_string())?;
-        Self::from_matches(matches)
+        let cli = Self::try_parse_from(args).map_err(|err| err.to_string())?;
+        if !(0.0..=1.0).contains(&cli.duplicate_threshold) {
+            return Err(format!(
+                "--duplicate-threshold must be between 0.0 and 1.0, got {}",
+                cli.duplicate_threshold
+            ));
+        }
+        Ok(cli)
     }
 
-    // [spec:tokei:req:cli.config-precedence]
-    fn from_matches(matches: ArgMatches) -> Result<Self, String> {
-        let columns = matches.get_one::<usize>("columns").cloned();
-        // [spec:tokei:req:cli.tree-view+1]
-        let depth = if matches.get_flag("files") {
+    // [spec:tokei:req:cli.tree-view+1]
+    pub fn resolved_depth(&self) -> TerminalDepth {
+        if self.files {
             TerminalDepth::File
-        } else if let Some(depth) = matches.get_one::<TerminalDepth>("depth").copied() {
+        } else if let Some(depth) = self.depth {
             depth
-        } else if let Some(depth) = matches.get_one::<FidelityDepth>("fidelity_depth").copied() {
+        } else if let Some(depth) = self.fidelity_depth {
             depth.into()
         } else {
             TerminalDepth::Auto
-        };
-        let hidden = matches.get_flag("hidden");
-        let no_ignore = matches.get_flag("no_ignore");
-        let no_ignore_parent = matches.get_flag("no_ignore_parent");
-        let no_ignore_dot = matches.get_flag("no_ignore_dot");
-        let no_ignore_vcs = matches.get_flag("no_ignore_vcs");
-        let print_languages = matches.get_flag("languages");
-        let compact = matches.get_flag("compact");
-        let fidelity = matches.get_one::<FidelityMode>("fidelity").copied();
-        let fidelity_depth = matches
-            .get_one::<FidelityDepth>("fidelity_depth")
-            .copied()
-            .unwrap_or_default();
-        let complexity = matches.get_flag("complexity");
-        let duplicates = matches.get_flag("duplicates");
-        let duplicate_threshold = matches
-            .get_one::<f64>("duplicate_threshold")
-            .copied()
-            .unwrap_or(0.8);
-        if !(0.0..=1.0).contains(&duplicate_threshold) {
-            return Err(format!(
-                "--duplicate-threshold must be between 0.0 and 1.0, got {}",
-                duplicate_threshold
-            ));
-        }
-        let duplicate_min_nodes = matches
-            .get_one::<usize>("duplicate_min_nodes")
-            .copied()
-            .unwrap_or(10);
-        let duplicate_min_lines = matches
-            .get_one::<usize>("duplicate_min_lines")
-            .copied()
-            .unwrap_or(0);
-        let types = matches.get_many("types").map(|e| {
-            e.flat_map(|x: &String| {
-                x.split(',')
-                    .map(str::parse::<LanguageType>)
-                    .filter_map(Result::ok)
-                    .collect::<Vec<_>>()
-            })
-            .collect()
-        });
-
-        let num_format_style = matches
-            .get_one::<String>("num_format_style")
-            .map(|s| NumberFormatStyle::from_str(s))
-            .transpose()?
-            .unwrap_or_default();
-
-        let number_format = num_format_style.get_format().map_err(|e| e.to_string())?;
-
-        let sort = matches.get_one::<String>("sort");
-        let rsort = matches.get_one::<String>("rsort");
-        let sort = sort.or(rsort).map(|s| Sort::from_str(s)).transpose()?;
-        let sort_reverse = rsort.is_some();
-
-        let output = matches.get_one("output").cloned();
-        let streaming = matches
-            .get_one::<String>("streaming")
-            .map(|s| Streaming::from_str(s))
-            .transpose()?;
-
-        Ok(Cli {
-            matches,
-            columns,
-            depth,
-            hidden,
-            no_ignore,
-            no_ignore_parent,
-            no_ignore_dot,
-            no_ignore_vcs,
-            output,
-            streaming,
-            print_languages,
-            sort,
-            sort_reverse,
-            types,
-            compact,
-            fidelity,
-            fidelity_depth,
-            complexity,
-            duplicates,
-            duplicate_threshold,
-            duplicate_min_nodes,
-            duplicate_min_lines,
-            number_format,
-        })
-    }
-
-    pub fn file_input(&self) -> Option<&String> {
-        self.matches.get_one("file_input")
-    }
-
-    pub fn ignored_directories(&self) -> Vec<&str> {
-        let mut ignored_directories: Vec<&str> = Vec::new();
-        if let Some(user_ignored) = self.matches.get_many::<String>("exclude") {
-            ignored_directories.extend(user_ignored.map(|x| x.as_str()));
-        }
-        ignored_directories
-    }
-
-    // [spec:tokei:req:cli.config-precedence]
-    pub fn input(&self) -> Vec<&str> {
-        match self.matches.get_many::<String>("input") {
-            Some(vs) => vs.map(|x| x.as_str()).collect(),
-            None => vec!["."],
         }
     }
 
-    // [spec:tokei:def:cli]
-    pub fn print_supported_languages() -> Result<(), Box<dyn std::error::Error>> {
-        use table_formatter::table::*;
-        use table_formatter::{cell, table};
-        let term_width = term_size::dimensions().map(|(w, _)| w).unwrap_or(75) - 8;
-        let (lang_w, suffix_w) = if term_width <= 80 {
-            (term_width / 2, term_width / 2)
+    // [spec:tokei:req:cli.config-precedence+1]
+    pub fn input_paths(&self) -> Vec<&str> {
+        if self.input.is_empty() {
+            vec!["."]
         } else {
-            (40, term_width - 40)
-        };
+            self.input.iter().map(String::as_str).collect()
+        }
+    }
 
-        let header = vec![
-            cell!(
-                "Language",
-                align = Align::Left,
-                padding = Padding::NONE,
-                width = Some(lang_w)
-            )
-            .with_formatter(vec![table_formatter::table::FormatterFunc::Normal(
-                Colorize::bold,
-            )]),
-            cell!(
-                "Extensions",
-                align = Align::Left,
-                padding = Padding::new(3, 0),
-                width = Some(suffix_w)
-            )
-            .with_formatter(vec![table_formatter::table::FormatterFunc::Normal(
-                Colorize::bold,
-            )]),
-        ];
-        let content = LanguageType::list()
-            .iter()
-            .map(|(key, ext)| {
-                vec![
-                    // table::TableCell::new(table::Cell::TextCell(key.name().to_string()))
-                    //     .with_width(lang_w),
-                    cell!(key.name()).with_width(Some(lang_w)),
-                    cell!(
-                        if matches!(key, LanguageType::Emojicode) {
-                            ext.join(", ") + "\u{200b}"
-                        } else if ext.is_empty() {
-                            "<None>".to_string()
-                        } else {
-                            ext.join(", ")
-                        },
-                        align = Align::Left,
-                        padding = Padding::new(3, 0),
-                        width = Some(suffix_w)
-                    ),
-                ]
-            })
-            .collect();
-        let t = table!(header - content with Border::ALL);
+    // [spec:tokei:def:cli+1]
+    pub fn print_supported_languages() -> Result<(), Box<dyn std::error::Error>> {
+        let mut builder = Builder::default();
+        builder.push_record([
+            format!(" {}", "Language".bold().blue()),
+            "Extensions".bold().blue().to_string(),
+        ]);
+        for (key, ext) in LanguageType::list() {
+            let extensions = if ext.is_empty() {
+                "<None>".to_owned()
+            } else {
+                ext.join(", ")
+            };
+            builder.push_record([format!(" {}", key.name()), extensions]);
+        }
 
-        let mut render_result = Vec::new();
-        t.render(&mut render_result)?;
-        println!("{}", String::from_utf8(render_result)?);
+        let mut table = builder.build();
+        table.with(
+            Style::empty()
+                .top('━')
+                .bottom('━')
+                .horizontals([(1, HorizontalLine::new('━'))]),
+        );
+        println!("{table}");
         Ok(())
     }
 
-    /// Overrides the shared options (See `tokei::Config` for option
-    /// descriptions) between the CLI and the config files. CLI flags have
-    /// higher precedence than options present in config files.
-    ///
-    /// #### Shared options
-    /// * `hidden`
-    /// * `no_ignore`
-    /// * `no_ignore_parent`
-    /// * `no_ignore_dot`
-    /// * `no_ignore_vcs`
-    /// * `types`
-    // [spec:tokei:req:cli.config-precedence]
+    // [spec:tokei:req:cli.config-precedence+1]
     pub fn override_config(&mut self, mut config: Config) -> Config {
-        config.hidden = if self.hidden {
-            Some(true)
-        } else {
-            config.hidden
-        };
-
-        config.no_ignore = if self.no_ignore {
-            Some(true)
-        } else {
-            config.no_ignore
-        };
-
-        config.no_ignore_parent = if self.no_ignore_parent {
-            Some(true)
-        } else {
-            config.no_ignore_parent
-        };
-
-        config.no_ignore_dot = if self.no_ignore_dot {
-            Some(true)
-        } else {
-            config.no_ignore_dot
-        };
-
-        config.no_ignore_vcs = if self.no_ignore_vcs {
-            Some(true)
-        } else {
-            config.no_ignore_vcs
-        };
+        if self.hidden {
+            config.hidden = Some(true);
+        }
+        if self.no_ignore {
+            config.no_ignore = Some(true);
+        }
+        if self.no_ignore_parent {
+            config.no_ignore_parent = Some(true);
+        }
+        if self.no_ignore_dot {
+            config.no_ignore_dot = Some(true);
+        }
+        if self.no_ignore_vcs {
+            config.no_ignore_vcs = Some(true);
+        }
 
         // [spec:tokei:sem:cli.streaming]
         config.for_each_fn = match self.streaming {
@@ -584,17 +285,27 @@ impl Cli {
                 println!(
                     "{:>LANGUAGE_COLUMN_WIDTH$} {:<PATH_COLUMN_WIDTH$} {:>LINES_COLUMN_WIDTH$} {:>CODE_COLUMN_WIDTH$} {:>COMMENTS_COLUMN_WIDTH$} {:>BLANKS_COLUMN_WIDTH$}",
                     l.name(),
-                    e.name.to_string_lossy().to_string(),
+                    e.name.to_string_lossy(),
                     e.stats.lines(),
                     e.stats.code,
                     e.stats.comments,
                     e.stats.blanks
                 );
             }),
-            _ => None,
+            None => None,
         };
 
-        config.types = self.types.take().or(config.types);
+        let parsed_types = self.types.take().map(|raw| {
+            raw.into_iter()
+                .flat_map(|entry| {
+                    entry
+                        .split(',')
+                        .filter_map(|name| name.parse::<LanguageType>().ok())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        });
+        config.types = parsed_types.or(config.types);
 
         config
     }
@@ -604,7 +315,7 @@ impl Cli {
 mod tests {
     use super::*;
 
-    // [spec:tokei:req:cli.config-precedence/test]
+    // [spec:tokei:req:cli.config-precedence+1/test]
     #[test]
     fn override_config_layers_flags_and_types() {
         let base = Config {

@@ -2,38 +2,29 @@ mod cli;
 mod cli_utils;
 mod input;
 
-use std::{error::Error, io, process};
+use std::{
+    error::Error,
+    io::{self, Write},
+    process,
+};
 
 use tokei::{
     AnalysisOptions, BLANKS_COLUMN_WIDTH, CODE_COLUMN_WIDTH, COMMENTS_COLUMN_WIDTH, Config,
-    DuplicationConfig, FALLBACK_ROW_LEN, LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH, LanguageType,
-    Languages, PATH_COLUMN_WIDTH, analyze_rust_duplication,
+    DuplicationConfig, LANGUAGE_COLUMN_WIDTH, LINES_COLUMN_WIDTH, LanguageType, Languages,
+    PATH_COLUMN_WIDTH, analyze_rust_duplication,
 };
 
 use crate::{cli::Cli, cli_utils::Printer, input::add_input};
 
-// [spec:tokei:req:cli.config-precedence]
-fn resolve_columns(
-    cli_columns: Option<usize>,
-    config_columns: Option<usize>,
-    term_width: Option<usize>,
-) -> usize {
-    cli_columns
-        .or(config_columns)
-        .or(term_width)
-        .unwrap_or(FALLBACK_ROW_LEN)
-        .max(FALLBACK_ROW_LEN)
-}
-
-// [spec:tokei:def:cli]
+// [spec:tokei:def:cli+1]
 fn main() -> Result<(), Box<dyn Error>> {
     match run() {
         Ok(()) => Ok(()),
         Err(err) => {
-            if let Some(io_err) = err.downcast_ref::<io::Error>() {
-                if io_err.kind() == io::ErrorKind::BrokenPipe {
-                    return Ok(());
-                }
+            if let Some(io_err) = err.downcast_ref::<io::Error>()
+                && io_err.kind() == io::ErrorKind::BrokenPipe
+            {
+                return Ok(());
             }
             Err(err)
         }
@@ -51,33 +42,26 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut languages = Languages::new();
 
     // [spec:tokei:req:cli.serialization+2]
-    if let Some(input) = cli.file_input() {
-        if !add_input(input, &mut languages) {
-            eprintln!("Error:\n Failed to parse input file: {}", input);
-            process::exit(1);
-        }
+    if let Some(input) = cli.file_input.as_deref()
+        && !add_input(input, &mut languages)
+    {
+        eprintln!("Error:\n Failed to parse input file: {}", input);
+        process::exit(1);
     }
 
     let input = cli
-        .input()
+        .input_paths()
         .into_iter()
         .map(str::to_owned)
         .collect::<Vec<_>>();
 
-    // [spec:tokei:req:cli.config-precedence]
+    // [spec:tokei:req:cli.config-precedence+1]
     for path in &input {
         if std::fs::metadata(path).is_err() {
             eprintln!("Error: '{}' not found.", path);
             process::exit(1);
         }
     }
-
-    // [spec:tokei:req:cli.config-precedence]
-    let columns = resolve_columns(
-        cli.columns,
-        config.columns,
-        term_size::dimensions().map(|(w, _)| w),
-    );
 
     // [spec:tokei:sem:cli.streaming]
     if cli.streaming == Some(crate::cli::Streaming::Simple) {
@@ -87,29 +71,25 @@ fn run() -> Result<(), Box<dyn Error>> {
         );
         println!(
             "{:>LANGUAGE_COLUMN_WIDTH$} {:<PATH_COLUMN_WIDTH$} {:>LINES_COLUMN_WIDTH$} {:>CODE_COLUMN_WIDTH$} {:>COMMENTS_COLUMN_WIDTH$} {:>BLANKS_COLUMN_WIDTH$}",
-            (0..10).map(|_| "#").collect::<String>(),
-            (0..80).map(|_| "#").collect::<String>(),
-            (0..12).map(|_| "#").collect::<String>(),
-            (0..12).map(|_| "#").collect::<String>(),
-            (0..12).map(|_| "#").collect::<String>(),
-            (0..12).map(|_| "#").collect::<String>()
+            "#".repeat(10),
+            "#".repeat(80),
+            "#".repeat(12),
+            "#".repeat(12),
+            "#".repeat(12),
+            "#".repeat(12),
         );
     }
 
+    let excluded = cli.exclude.iter().map(String::as_str).collect::<Vec<_>>();
     let analysis = AnalysisOptions {
         fidelity: cli.fidelity,
         complexity: cli.complexity,
         entities: false,
     };
     if analysis.is_enabled() {
-        languages.get_statistics_with_analysis(
-            &input,
-            &cli.ignored_directories(),
-            &config,
-            analysis,
-        );
+        languages.get_statistics_with_analysis(&input, &excluded, &config, analysis);
     } else {
-        languages.get_statistics(&input, &cli.ignored_directories(), &config);
+        languages.get_statistics(&input, &excluded, &config);
     }
     // [spec:tokei:sem:cli.streaming]
     if config.for_each_fn.is_some() {
@@ -135,22 +115,22 @@ fn run() -> Result<(), Box<dyn Error>> {
     if let Some(format) = cli.output {
         let rendered = format.print(
             &languages,
-            cli.fidelity.map(|_| cli.fidelity_depth),
+            cli.fidelity.map(|_| cli.fidelity_depth.unwrap_or_default()),
             duplication.as_ref(),
         )?;
-        use io::Write;
         io::stdout().write_all(rendered.as_bytes())?;
         process::exit(0);
     }
 
+    let number_format = cli.num_format.get_format()?;
+    let sort = cli.sort.or(cli.rsort).or(config.sort);
     let mut printer = Printer::new(
-        columns,
-        cli.depth,
+        cli.resolved_depth(),
         cli.compact,
-        cli.sort.or(config.sort),
-        cli.sort_reverse,
+        sort,
+        cli.rsort.is_some(),
         io::BufWriter::new(io::stdout()),
-        cli.number_format,
+        number_format,
     );
 
     // [spec:tokei:req:cli.tree-view+1]
@@ -162,20 +142,4 @@ fn run() -> Result<(), Box<dyn Error>> {
     printer.print_tree(&input_refs, &languages, duplication.as_ref())?;
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // [spec:tokei:req:cli.config-precedence/test]
-    #[test]
-    fn resolve_columns_precedence_and_clamp() {
-        assert_eq!(resolve_columns(Some(120), Some(100), Some(90)), 120);
-        assert_eq!(resolve_columns(None, Some(100), Some(90)), 100);
-        assert_eq!(resolve_columns(None, None, Some(95)), 95);
-        assert_eq!(resolve_columns(None, None, None), FALLBACK_ROW_LEN);
-        assert_eq!(resolve_columns(Some(40), None, None), FALLBACK_ROW_LEN);
-        assert_eq!(resolve_columns(None, Some(50), None), FALLBACK_ROW_LEN);
-    }
 }

@@ -1,12 +1,12 @@
 schema_version 7
 
-last_sync_at 2026-12-05T15:28:48.198703Z
+last_sync_at 2026-12-05T15:49:34.899319Z
 
 rule_versions (
     {id build.codegen, version 0}
     {id build.codegen.delimiter-sorting-and-tests, version 1}
-    {id cli, version 0}
-    {id cli.config-precedence, version 0}
+    {id cli, version 1}
+    {id cli.config-precedence, version 1}
     {id cli.formatting, version 0}
     {id cli.serialization, version 2}
     {id cli.streaming, version 0}
@@ -121,6 +121,7 @@ assertions (
     {id output.test-backfill, kind @complete, author "brendan@necessary.nu", at 2026-12-05T14:25:08.841092Z}
     {id output.drop-cbor-yaml, kind @complete, author "brendan@necessary.nu", at 2026-12-05T15:28:19.783015Z}
     {id build.modernize-2024-deps, kind @complete, author "brendan@necessary.nu", at 2026-12-05T15:46:41.636214Z}
+    {id output.cli-clap-derive-and-tabled, kind @complete, author "brendan@necessary.nu", at 2026-12-05T15:49:34.810554Z}
 )
 
 impl_evidence (

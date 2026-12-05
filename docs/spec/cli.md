@@ -4,19 +4,19 @@ This specification covers the `tokei` binary's argument parsing, configuration p
 
 ## CLI Surface and Execution Model
 
-> [spec:tokei:def:cli]
-> The `tokei` command-line interface is modeled by `Cli`, paired with `Streaming`, `Format`, `TerminalDepth`, `NumberFormatStyle`, `Printer`, and fixed console layout constants (`FALLBACK_ROW_LEN = 81` and fixed column widths for language, path, files, lines, code, comments, and blanks). Execution parses CLI arguments via `Cli::from_args`, optionally prints the supported language table (`--languages`) and exits, merges configuration files via `Cli::override_config`, optionally hydrates prior statistics (`--input`), gathers statistics (with optional AST fidelity/complexity analysis and Rust duplication detection), and dispatches to streaming output, serialized machine output (`--output`), or the hierarchical terminal table rendered by `Printer`.
+> [spec:tokei:def:cli+1]
+> The `tokei` command-line interface is modeled by `Cli` (derived via `clap::Parser`), paired with `Streaming`, `Format`, `TerminalDepth`, `NumberFormatStyle`, `Printer`, and fixed streaming column width constants (`LANGUAGE_COLUMN_WIDTH`, `PATH_COLUMN_WIDTH`, `LINES_COLUMN_WIDTH`, `CODE_COLUMN_WIDTH`, `COMMENTS_COLUMN_WIDTH`, `BLANKS_COLUMN_WIDTH`). Execution parses CLI arguments via `Cli::from_args`, optionally prints the supported language table (`--languages`, rendered with `tabled`) and exits, merges configuration files via `Cli::override_config`, optionally hydrates prior statistics (`--input`), gathers statistics (with optional AST fidelity/complexity analysis and Rust duplication detection), and dispatches to streaming output, serialized machine output (`--output`), or the hierarchical terminal table rendered by `Printer`.
 
 ## Argument Validation and Configuration Precedence
 
-> [spec:tokei:req:cli.config-precedence]
+> [spec:tokei:req:cli.config-precedence+1]
 > CLI arguments MUST be validated and layered over configuration files (`Config::from_config_files`) according to the following rules:
 >
 > - For shared boolean flags (`hidden`, `no_ignore`, `no_ignore_parent`, `no_ignore_dot`, `no_ignore_vcs`), setting the CLI flag MUST override the configuration value to `Some(true)`; omitting the CLI flag MUST preserve the configuration file's value.
 > - Language filtering (`--types`) MUST split comma-separated names into `LanguageType` values (ignoring unparseable entries) and override `config.types` when supplied; otherwise `config.types` MUST be preserved.
-> - Terminal width MUST resolve in order: `--columns`, `config.columns`, detected terminal width, or `FALLBACK_ROW_LEN` (`81`), clamped to at least `FALLBACK_ROW_LEN`. Sort order MUST resolve as `--sort`/`--rsort` over `config.sort`.
+> - Sort order MUST resolve as `--sort`/`--rsort` over `config.sort`.
 > - Positional input paths MUST default to `["."]` when omitted, and each path MUST be verified via `std::fs::metadata` prior to traversal, writing an error to stderr and exiting with status 1 if any path is missing.
-> - `--duplicate-threshold` MUST lie within `0.0..=1.0` (exiting with status 1 otherwise), and `clap` MUST reject conflicting flag combinations (`--files` vs `--depth`, `--sort` vs `--rsort`, `--output` vs `--columns`/`--num-format`, `--streaming` vs `--fidelity`/`--complexity`/`--duplicates`, and `--languages` vs positional paths).
+> - `--duplicate-threshold` MUST lie within `0.0..=1.0` (exiting with status 1 otherwise), and `clap` MUST reject conflicting flag combinations (`--files` vs `--depth`, `--sort` vs `--rsort`, `--output` vs `--num-format`, `--streaming` vs `--fidelity`/`--complexity`/`--duplicates`, and `--languages` vs positional paths).
 
 ## Serialization Formats and Input Merging
 
